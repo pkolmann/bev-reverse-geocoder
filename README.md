@@ -6,6 +6,11 @@ Vermessungswesen (BEV) in Austria. You can see the service in action and an API 
 
 Data: © Österreichisches Adressregister 2021, N 23806/2017 (Stichtagsdaten vom 01.04.2021)
 
+## Map Search
+
+The map view (`php_api/web/map/`) now includes an address search that uses only local BEV address data from the
+database (`bev_addresses`). It does not call external geocoding services.
+
 ## Example
 
 The request

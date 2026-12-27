@@ -96,6 +96,85 @@ $bevDate = $line['date'];
             bottom: 20px;
         }
 
+        .search-container {
+            position: absolute;
+            z-index: 1000;
+            top: 10px;
+            left: 52px;
+            width: min(460px, calc(100vw - 72px));
+            background: rgba(255, 255, 255, 0.96);
+            border: 1px solid #bbb;
+            border-radius: 6px;
+            box-shadow: 0 1px 5px rgba(0, 0, 0, 0.3);
+            padding: 8px;
+            box-sizing: border-box;
+        }
+
+        .search-row {
+            display: flex;
+            gap: 6px;
+        }
+
+        .search-container.collapsed {
+            display: none;
+        }
+
+        #address-search-query {
+            flex: 1;
+            font-size: 14px;
+            padding: 6px 8px;
+            border: 1px solid #999;
+            border-radius: 4px;
+        }
+
+        #address-search-submit {
+            font-size: 14px;
+            padding: 6px 10px;
+            border: 1px solid #777;
+            border-radius: 4px;
+            background: #f3f3f3;
+            cursor: pointer;
+        }
+
+        #address-search-path {
+            margin-top: 6px;
+            font-size: 12px;
+            color: #222;
+        }
+
+        #address-search-reset {
+            margin-top: 6px;
+            font-size: 12px;
+            padding: 3px 6px;
+            border: 1px solid #999;
+            border-radius: 4px;
+            background: #fff;
+            cursor: pointer;
+        }
+
+        #address-search-results {
+            margin-top: 8px;
+            max-height: 220px;
+            overflow-y: auto;
+        }
+
+        .search-result-button {
+            display: block;
+            width: 100%;
+            text-align: left;
+            margin: 0 0 4px 0;
+            padding: 6px 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            background: #fff;
+            cursor: pointer;
+        }
+
+        .search-result-button:hover {
+            background: #f5f8ff;
+            border-color: #9fb6ff;
+        }
+
         #help {
             padding: 1em 2em;
             margin: 0 auto;
@@ -112,6 +191,17 @@ $bevDate = $line['date'];
 
 <div class="helpcontainer">
     <div id="help"></div>
+</div>
+<div class="search-container collapsed" id="address-search-container">
+    <div id="address-search-body">
+        <div class="search-row">
+            <input id="address-search-query" type="text" placeholder="BEV-Adresse suchen (z.B. Stephansplatz 2, 1010 Wien)">
+            <button id="address-search-submit" type="button">Suchen</button>
+        </div>
+        <div id="address-search-path">Stufen: Ort → Katastralgemeinde → Straße → Hausnummer</div>
+        <button id="address-search-reset" type="button">Suche zurücksetzen</button>
+        <div id="address-search-results"></div>
+    </div>
 </div>
 <div id="map"></div>
 
@@ -169,6 +259,284 @@ $bevDate = $line['date'];
     const collapsedOverlapMarkers = new Map();
     const houseNumberMarkers = [];
     const visibleHouseNumbers = new Set();
+    const searchJumpMarkers = [];
+    const addressSearchState = {
+        query: '',
+        gkz: null,
+        municipality: '',
+        postcode: '',
+        okz: null,
+        locality: '',
+        street: ''
+    };
+
+    function setAddressSearchCollapsed(collapsed) {
+        const container = document.getElementById('address-search-container');
+        if (container === null) {
+            return;
+        }
+        container.classList.toggle('collapsed', collapsed);
+    }
+
+    function toggleAddressSearchCollapsed() {
+        const container = document.getElementById('address-search-container');
+        if (container === null) {
+            return;
+        }
+        const collapsed = container.classList.contains('collapsed');
+        setAddressSearchCollapsed(!collapsed);
+    }
+
+    function clearSearchJumpMarkers() {
+        while (searchJumpMarkers.length > 0) {
+            map.removeLayer(searchJumpMarkers.pop());
+        }
+    }
+
+    function addSearchJumpMarker(lat, lon, label) {
+        clearSearchJumpMarkers();
+        const marker = L.circleMarker([lat, lon], {
+            color: '#0047ab',
+            fillColor: '#4f88ff',
+            radius: 9,
+            fillOpacity: 0.85,
+            weight: 2
+        }).addTo(map);
+        marker.bindPopup(label).openPopup();
+        searchJumpMarkers.push(marker);
+    }
+
+    function renderAddressSearchResults() {
+        const resultsContainer = document.getElementById('address-search-results');
+        resultsContainer.innerHTML = '';
+    }
+
+    function setAddressSearchPath() {
+        const path = [];
+        if (addressSearchState.municipality !== '') {
+            path.push('Ort: ' + addressSearchState.municipality + ' (' + addressSearchState.postcode + ')');
+        }
+        if (addressSearchState.locality !== '') {
+            path.push('Katastralgemeinde: ' + addressSearchState.locality);
+        }
+        if (addressSearchState.street !== '') {
+            path.push('Straße: ' + addressSearchState.street);
+        }
+        const pathDiv = document.getElementById('address-search-path');
+        if (path.length === 0) {
+            pathDiv.textContent = 'Stufen: Ort → Katastralgemeinde → Straße → Hausnummer';
+            return;
+        }
+        pathDiv.textContent = path.join(' | ');
+    }
+
+    function createSearchResultButton(label, onClick) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'search-result-button';
+        button.textContent = label;
+        button.addEventListener('click', onClick);
+        return button;
+    }
+
+    function showNoSearchResults(message) {
+        const resultsContainer = document.getElementById('address-search-results');
+        resultsContainer.textContent = message;
+    }
+
+    function fetchAddressSearchStep(params) {
+        const query = new URLSearchParams(params);
+        return fetch('api/searchBevAddressSteps/?' + query.toString())
+            .then(function(response) {
+                if (!response.ok) {
+                    throw new Error('HTTP ' + response.status);
+                }
+                return response.json();
+            });
+    }
+
+    function loadPlaceOptions() {
+        renderAddressSearchResults();
+        showNoSearchResults('Suche läuft...');
+        fetchAddressSearchStep({
+            step: 'places',
+            q: addressSearchState.query
+        }).then(function(data) {
+            if (!data || data.status !== 'ok' || !Array.isArray(data.results)) {
+                showNoSearchResults('Ungültige Antwort vom Suchdienst.');
+                return;
+            }
+            if (data.results.length === 0) {
+                showNoSearchResults('Keine Orte gefunden.');
+                return;
+            }
+
+            renderAddressSearchResults();
+            const resultsContainer = document.getElementById('address-search-results');
+            data.results.forEach(function(result) {
+                const label = result.municipality + ' (' + result.postcode + ') [' + result.address_count + ']';
+                const button = createSearchResultButton(label, function() {
+                    addressSearchState.gkz = result.gkz;
+                    addressSearchState.municipality = result.municipality;
+                    addressSearchState.postcode = result.postcode;
+                    addressSearchState.okz = null;
+                    addressSearchState.locality = '';
+                    addressSearchState.street = '';
+                    setAddressSearchPath();
+                    loadKatastralgemeinden();
+                });
+                resultsContainer.appendChild(button);
+            });
+        }).catch(function(err) {
+            console.error('Ortssuche fehlgeschlagen:', err);
+            showNoSearchResults('Ortssuche fehlgeschlagen.');
+        });
+    }
+
+    function loadKatastralgemeinden() {
+        if (addressSearchState.gkz === null) {
+            return;
+        }
+        renderAddressSearchResults();
+        showNoSearchResults('Katastralgemeinden werden geladen...');
+        fetchAddressSearchStep({
+            step: 'katastralgemeinden',
+            gkz: addressSearchState.gkz
+        }).then(function(data) {
+            if (!data || data.status !== 'ok' || !Array.isArray(data.results)) {
+                showNoSearchResults('Ungültige Antwort vom Suchdienst.');
+                return;
+            }
+            if (data.results.length === 0) {
+                showNoSearchResults('Keine Katastralgemeinden gefunden.');
+                return;
+            }
+
+            renderAddressSearchResults();
+            const resultsContainer = document.getElementById('address-search-results');
+            data.results.forEach(function(result) {
+                const label = result.locality + ' [' + result.address_count + ']';
+                const button = createSearchResultButton(label, function() {
+                    addressSearchState.okz = result.okz;
+                    addressSearchState.locality = result.locality;
+                    addressSearchState.street = '';
+                    setAddressSearchPath();
+                    loadStreetOptions();
+                });
+                resultsContainer.appendChild(button);
+            });
+        }).catch(function(err) {
+            console.error('Katastralgemeinde-Suche fehlgeschlagen:', err);
+            showNoSearchResults('Katastralgemeinde-Suche fehlgeschlagen.');
+        });
+    }
+
+    function loadStreetOptions() {
+        if (addressSearchState.gkz === null || addressSearchState.okz === null) {
+            return;
+        }
+        renderAddressSearchResults();
+        showNoSearchResults('Straßen werden geladen...');
+        fetchAddressSearchStep({
+            step: 'streets',
+            gkz: addressSearchState.gkz,
+            okz: addressSearchState.okz
+        }).then(function(data) {
+            if (!data || data.status !== 'ok' || !Array.isArray(data.results)) {
+                showNoSearchResults('Ungültige Antwort vom Suchdienst.');
+                return;
+            }
+            if (data.results.length === 0) {
+                showNoSearchResults('Keine Straßen gefunden.');
+                return;
+            }
+
+            renderAddressSearchResults();
+            const resultsContainer = document.getElementById('address-search-results');
+            data.results.forEach(function(result) {
+                const label = result.street + ' [' + result.address_count + ']';
+                const button = createSearchResultButton(label, function() {
+                    addressSearchState.street = result.street;
+                    setAddressSearchPath();
+                    loadHouseNumbers();
+                });
+                resultsContainer.appendChild(button);
+            });
+        }).catch(function(err) {
+            console.error('Straßensuche fehlgeschlagen:', err);
+            showNoSearchResults('Straßensuche fehlgeschlagen.');
+        });
+    }
+
+    function loadHouseNumbers() {
+        if (addressSearchState.gkz === null || addressSearchState.okz === null || addressSearchState.street === '') {
+            return;
+        }
+        renderAddressSearchResults();
+        showNoSearchResults('Hausnummern werden geladen...');
+        fetchAddressSearchStep({
+            step: 'numbers',
+            gkz: addressSearchState.gkz,
+            okz: addressSearchState.okz,
+            street: addressSearchState.street
+        }).then(function(data) {
+            if (!data || data.status !== 'ok' || !Array.isArray(data.results)) {
+                showNoSearchResults('Ungültige Antwort vom Suchdienst.');
+                return;
+            }
+            if (data.results.length === 0) {
+                showNoSearchResults('Keine Hausnummern gefunden.');
+                return;
+            }
+
+            renderAddressSearchResults();
+            const resultsContainer = document.getElementById('address-search-results');
+            data.results.forEach(function(result) {
+                const houseNumber = (result.house_number === null || result.house_number === '') ? '(ohne Nummer)' : result.house_number;
+                const label = addressSearchState.street + ' ' + houseNumber;
+                const button = createSearchResultButton(label, function() {
+                    const lat = Number(result.lat);
+                    const lon = Number(result.lon);
+                    if (Number.isNaN(lat) || Number.isNaN(lon)) {
+                        return;
+                    }
+                    map.setView([lat, lon], 19);
+                    getBevData({lat: lat, lng: lon});
+                    addSearchJumpMarker(lat, lon, label + ', ' + addressSearchState.postcode + ' ' + addressSearchState.municipality + ' - ' + addressSearchState.locality);
+                });
+                resultsContainer.appendChild(button);
+            });
+        }).catch(function(err) {
+            console.error('Hausnummernsuche fehlgeschlagen:', err);
+            showNoSearchResults('Hausnummernsuche fehlgeschlagen.');
+        });
+    }
+
+    function resetAddressSearch() {
+        addressSearchState.query = '';
+        addressSearchState.gkz = null;
+        addressSearchState.municipality = '';
+        addressSearchState.postcode = '';
+        addressSearchState.okz = null;
+        addressSearchState.locality = '';
+        addressSearchState.street = '';
+        setAddressSearchPath();
+        renderAddressSearchResults();
+        clearSearchJumpMarkers();
+    }
+
+    function runAddressSearch() {
+        const queryInput = document.getElementById('address-search-query');
+        const query = queryInput.value.trim();
+        if (query === '') {
+            showNoSearchResults('Bitte Suchbegriff eingeben.');
+            return;
+        }
+        resetAddressSearch();
+        addressSearchState.query = query;
+        setAddressSearchPath();
+        loadPlaceOptions();
+    }
 
     function positionCoincidentMarkers(entries) {
         const zoom = map.getZoom();
@@ -487,8 +855,14 @@ $bevDate = $line['date'];
         maxBounds: bounds,
         maxZoom: 20,
         minZoom: 7,
+        zoomControl: false,
         layers: [osm]
     });
+    const searchContainer = document.querySelector('.search-container');
+    if (searchContainer !== null) {
+        L.DomEvent.disableClickPropagation(searchContainer);
+        L.DomEvent.disableScrollPropagation(searchContainer);
+    }
 
     const layerAddressCoords = L.featureGroup().addTo(map);
     L.control.layers(llMapLayers).addTo(map);
@@ -694,6 +1068,10 @@ $bevDate = $line['date'];
     });
 
 
+    L.easyButton('<span class="locator">&#128269;</span>', function() {
+        toggleAddressSearchCollapsed();
+    }).addTo(map);
+    L.control.zoom({position: 'topleft'}).addTo(map);
     L.easyButton( '<span class="locator">&target;</span>', function(){
         if (minX < Infinity && maxX > -Infinity && minY < Infinity && maxY > -Infinity) {
             map.fitBounds([[minX, minY], [maxX, maxY]]);
@@ -716,6 +1094,16 @@ $bevDate = $line['date'];
     map.on("moveend", function () {
         getBevData(map.getCenter());
     });
+
+    document.getElementById('address-search-submit').addEventListener('click', runAddressSearch);
+    document.getElementById('address-search-query').addEventListener('keydown', function(event) {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            runAddressSearch();
+        }
+    });
+    document.getElementById('address-search-reset').addEventListener('click', resetAddressSearch);
+    setAddressSearchCollapsed(true);
 
     // Position Label
     let Position = L.Control.extend({

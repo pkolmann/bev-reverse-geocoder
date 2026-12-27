@@ -126,7 +126,16 @@ if (!is_null($gkz) && !is_null($street)) {
     $params[3] = $gkz;
     $params[4] = $street;
     $paramTypes[4] = 'varchar';
-    $ORDER = 'ORDER BY house_number, subaddress';
+    $ORDER = "ORDER BY
+              CASE
+                WHEN b.house_number ~ '^[0-9]+' THEN substring(b.house_number from '^[0-9]+')::int
+                ELSE NULL
+              END NULLS LAST,
+              regexp_replace(COALESCE(b.house_number, ''), '^[0-9]+', ''),
+              COALESCE(b.subaddress, ''),
+              b.house_number,
+              b.adrcd,
+              b.subcd";
 }
 
 $paramTypesStr = implode(', ', $paramTypes);
