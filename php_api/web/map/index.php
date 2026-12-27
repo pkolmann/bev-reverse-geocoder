@@ -108,6 +108,7 @@ $bevDate = $line['date'];
             box-shadow: 0 1px 5px rgba(0, 0, 0, 0.3);
             padding: 8px;
             box-sizing: border-box;
+            font-family: Arial, Helvetica, sans-serif;
         }
 
         .search-row {
@@ -136,10 +137,34 @@ $bevDate = $line['date'];
             cursor: pointer;
         }
 
+        .search-meta {
+            margin-top: 6px;
+            color: #555;
+            font-size: 11px;
+            line-height: 1.3;
+        }
+
+        .search-meta code {
+            font-size: 11px;
+            color: #444;
+            background: #f3f3f3;
+            border-radius: 3px;
+            padding: 1px 3px;
+        }
+
+        .search-meta-list {
+            margin: 4px 0 0 0;
+            padding-left: 14px;
+        }
+
+        .search-meta-list li {
+            margin: 2px 0;
+        }
+
         #address-search-path {
             margin-top: 6px;
             font-size: 12px;
-            color: #222;
+            color: #333;
         }
 
         #address-search-reset {
@@ -195,10 +220,19 @@ $bevDate = $line['date'];
 <div class="search-container collapsed" id="address-search-container">
     <div id="address-search-body">
         <div class="search-row">
-            <input id="address-search-query" type="text" placeholder="BEV-Adresse suchen (z.B. Stephansplatz 2, 1010 Wien)">
+            <input id="address-search-query" type="text" placeholder="BEV-Adresse oder Koordinate suchen (z.B. Stephansplatz 2, 1010 Wien)">
             <button id="address-search-submit" type="button">Suchen</button>
         </div>
-        <div id="address-search-path">Stufen: Ort → Katastralgemeinde → Straße → Hausnummer</div>
+        <div id="address-search-path">BEV-Suche: Ort → Katastralgemeinde → Straße → Hausnummer</div>
+        <div class="search-meta">
+            Koordinatenformate:
+            <ul class="search-meta-list">
+                <li>Lat/Lon: <code>47.90161/13.31697</code></li>
+                <li>Dezimalgrad: <code>N 47.90161°, E 13.31697°</code></li>
+                <li>Grad + Dezimalminuten: <code>N 47° 54.097', E 13° 19.018'</code></li>
+                <li>Grad + Minuten + Sekunden: <code>N 47° 54' 05.8'', E 13° 19' 01.1''</code></li>
+            </ul>
+        </div>
         <button id="address-search-reset" type="button">Suche zurücksetzen</button>
         <div id="address-search-results"></div>
     </div>
@@ -353,6 +387,86 @@ $bevDate = $line['date'];
                 }
                 return response.json();
             });
+    }
+
+    function coordinateSignByDirection(value, directionPositive) {
+        return directionPositive ? Math.abs(value) : -Math.abs(value);
+    }
+
+    function normalizeCoordinateNumber(raw) {
+        return Number(String(raw).replace(',', '.'));
+    }
+
+    function parseCoordinateQuery(query) {
+        const normalized = query
+            .replace(/[′’]/g, "'")
+            .replace(/[″”]/g, '"')
+            .replace(/\s+/g, ' ')
+            .trim();
+
+        let match = normalized.match(/^([+-]?\d+(?:[.,]\d+)?)\s*\/\s*([+-]?\d+(?:[.,]\d+)?)$/);
+        if (match !== null) {
+            const lat = normalizeCoordinateNumber(match[1]);
+            const lon = normalizeCoordinateNumber(match[2]);
+            if (!Number.isNaN(lat) && !Number.isNaN(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+                return {lat: lat, lon: lon};
+            }
+        }
+
+        match = normalized.match(/^([NS])\s*(\d+(?:[.,]\d+)?)\s*°?\s*,\s*([EW])\s*(\d+(?:[.,]\d+)?)\s*°?$/i);
+        if (match !== null) {
+            const lat = normalizeCoordinateNumber(match[2]);
+            const lon = normalizeCoordinateNumber(match[4]);
+            if (!Number.isNaN(lat) && !Number.isNaN(lon) && lat <= 90 && lon <= 180) {
+                return {
+                    lat: coordinateSignByDirection(lat, match[1].toUpperCase() === 'N'),
+                    lon: coordinateSignByDirection(lon, match[3].toUpperCase() === 'E')
+                };
+            }
+        }
+
+        match = normalized.match(/^([NS])\s*(\d+)\s*°\s*(\d+(?:[.,]\d+)?)\s*'?\s*,\s*([EW])\s*(\d+)\s*°\s*(\d+(?:[.,]\d+)?)\s*'?$/i);
+        if (match !== null) {
+            const latDeg = Number(match[2]);
+            const latMin = normalizeCoordinateNumber(match[3]);
+            const lonDeg = Number(match[5]);
+            const lonMin = normalizeCoordinateNumber(match[6]);
+            if (!Number.isNaN(latDeg) && !Number.isNaN(latMin) && !Number.isNaN(lonDeg) && !Number.isNaN(lonMin)
+                && latDeg <= 90 && lonDeg <= 180 && latMin >= 0 && latMin < 60 && lonMin >= 0 && lonMin < 60
+            ) {
+                const lat = latDeg + (latMin / 60);
+                const lon = lonDeg + (lonMin / 60);
+                return {
+                    lat: coordinateSignByDirection(lat, match[1].toUpperCase() === 'N'),
+                    lon: coordinateSignByDirection(lon, match[4].toUpperCase() === 'E')
+                };
+            }
+        }
+
+        match = normalized.match(/^([NS])\s*(\d+)\s*°\s*(\d+)\s*'\s*(\d+(?:[.,]\d+)?)\s*(?:"|'')?\s*,\s*([EW])\s*(\d+)\s*°\s*(\d+)\s*'\s*(\d+(?:[.,]\d+)?)\s*(?:"|'')?$/i);
+        if (match !== null) {
+            const latDeg = Number(match[2]);
+            const latMin = Number(match[3]);
+            const latSec = normalizeCoordinateNumber(match[4]);
+            const lonDeg = Number(match[6]);
+            const lonMin = Number(match[7]);
+            const lonSec = normalizeCoordinateNumber(match[8]);
+            if (!Number.isNaN(latDeg) && !Number.isNaN(latMin) && !Number.isNaN(latSec)
+                && !Number.isNaN(lonDeg) && !Number.isNaN(lonMin) && !Number.isNaN(lonSec)
+                && latDeg <= 90 && lonDeg <= 180
+                && latMin >= 0 && latMin < 60 && lonMin >= 0 && lonMin < 60
+                && latSec >= 0 && latSec < 60 && lonSec >= 0 && lonSec < 60
+            ) {
+                const lat = latDeg + (latMin / 60) + (latSec / 3600);
+                const lon = lonDeg + (lonMin / 60) + (lonSec / 3600);
+                return {
+                    lat: coordinateSignByDirection(lat, match[1].toUpperCase() === 'N'),
+                    lon: coordinateSignByDirection(lon, match[5].toUpperCase() === 'E')
+                };
+            }
+        }
+
+        return null;
     }
 
     function loadPlaceOptions() {
@@ -530,6 +644,19 @@ $bevDate = $line['date'];
         const query = queryInput.value.trim();
         if (query === '') {
             showNoSearchResults('Bitte Suchbegriff eingeben.');
+            return;
+        }
+        const coordinate = parseCoordinateQuery(query);
+        if (coordinate !== null) {
+            resetAddressSearch();
+            map.setView([coordinate.lat, coordinate.lon], 19);
+            getBevData({lat: coordinate.lat, lng: coordinate.lon});
+            addSearchJumpMarker(
+                coordinate.lat,
+                coordinate.lon,
+                'Koordinate: ' + coordinate.lat.toFixed(6) + ', ' + coordinate.lon.toFixed(6)
+            );
+            showNoSearchResults('Koordinate erkannt und zentriert.');
             return;
         }
         resetAddressSearch();
