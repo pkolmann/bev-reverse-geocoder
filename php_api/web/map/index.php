@@ -346,6 +346,23 @@ $bevDate = $line['date'];
         return (checkbox === null || checkbox.checked) && map.getZoom() >= 18;
     }
 
+    function showAddressCoordinateLines() {
+        const checkbox = document.getElementById('checkbox-address-coordinate-lines');
+        return checkbox === null || checkbox.checked;
+    }
+
+    function updateAddressCoordinateLinesVisibility() {
+        if (showAddressCoordinateLines()) {
+            if (!map.hasLayer(layerAddressCoords)) {
+                layerAddressCoords.addTo(map);
+            }
+            return;
+        }
+        if (map.hasLayer(layerAddressCoords)) {
+            map.removeLayer(layerAddressCoords);
+        }
+    }
+
     function updateHouseNumberLabel(entry, bounds) {
         const marker = entry.marker;
         if (bounds && bounds.contains(marker.getLatLng()) && map.hasLayer(marker)) {
@@ -468,11 +485,7 @@ $bevDate = $line['date'];
     });
 
     const layerAddressCoords = L.featureGroup().addTo(map);
-    const optionalLayers = {
-        "Linie von Gebäude zu Adresse": layerAddressCoords
-    };
-
-    const layerControl = L.control.layers(llMapLayers, optionalLayers).addTo(map);
+    L.control.layers(llMapLayers).addTo(map);
 
 
 
@@ -795,12 +808,18 @@ $bevDate = $line['date'];
 
     L.control.legend({
         items: [
+            {checkboxname: "address-coordinate-lines", label: 'Linie von Gebäude zu Adresse', checkboxchecked: true},
             {checkboxname: "coincident-markers-blossom", label: 'Überlappende Adressen aufblühen', checkboxchecked: true},
             {checkboxname: "house-numbers", label: 'Hausnummern anzeigen (ab Zoom 18)', checkboxchecked: true},
         ],
         collapsed: true,
         buttonHtml: 'Beschriftung'
     }).addTo(map);
+    const addressCoordinateLinesCheckbox = document.getElementById('checkbox-address-coordinate-lines');
+    if (addressCoordinateLinesCheckbox !== null) {
+        addressCoordinateLinesCheckbox.addEventListener('change', updateAddressCoordinateLinesVisibility);
+    }
+    updateAddressCoordinateLinesVisibility();
     const coincidentMarkersBlossomCheckbox = document.getElementById('checkbox-coincident-markers-blossom');
     if (coincidentMarkersBlossomCheckbox !== null) {
         coincidentMarkersBlossomCheckbox.addEventListener('change', function() {
