@@ -177,6 +177,45 @@ $bevDate = $line['date'];
         markerGroups.forEach(positionCoincidentMarkers);
     }
 
+    function getAddressCoordinatesFromFeature(feature) {
+        if ('properties' in feature
+            && 'address_coordinates' in feature.properties
+            && Array.isArray(feature.properties.address_coordinates)
+            && feature.properties.address_coordinates.length === 2
+        ) {
+            return {
+                lat: feature.properties.address_coordinates[0],
+                lon: feature.properties.address_coordinates[1]
+            };
+        }
+        if ('geometry' in feature
+            && feature.geometry
+            && Array.isArray(feature.geometry.coordinates)
+            && feature.geometry.coordinates.length === 2
+        ) {
+            return {
+                lat: feature.geometry.coordinates[1],
+                lon: feature.geometry.coordinates[0]
+            };
+        }
+        return null;
+    }
+
+    function copyAddressCoordinates(lat, lon) {
+        const roundedLat = Math.round(lat * 1000000) / 1000000;
+        const roundedLon = Math.round(lon * 1000000) / 1000000;
+        const mapUrl = window.location.origin + window.location.pathname + '#' + map.getZoom() + '/' + roundedLat + '/' + roundedLon;
+        const copyText = roundedLat + ', ' + roundedLon + '\n' + mapUrl;
+        navigator.clipboard.writeText(copyText).then(function() {
+            const help = document.getElementById('help');
+            help.innerHTML = 'Adresskoordinaten und URL wurden in die Zwischenablage kopiert';
+            help.style.display = 'block';
+            helpDivTimeout();
+        }, function(err) {
+            console.error('Async: Could not copy address coordinates: ', err);
+        });
+    }
+
     function showHouseNumberLabels() {
         const checkbox = document.getElementById('checkbox-house-numbers');
         return (checkbox === null || checkbox.checked) && map.getZoom() >= 18;
@@ -357,6 +396,10 @@ $bevDate = $line['date'];
                 out.push("Distanz zwischen Gebäude und Adresse: " + Math.round(f.properties['address_distance'] * 100) / 100 + "m<br/>");
             }
             out.push("Ende der Linie zeigt Position der Adresse an.<br/>");
+            const addressCoordinates = getAddressCoordinatesFromFeature(f);
+            if (addressCoordinates !== null) {
+                out.push('<a href="#" class="copy-address-coordinates" data-lat="' + addressCoordinates.lat + '" data-lon="' + addressCoordinates.lon + '">Adresskoordinaten kopieren</a><br/>');
+            }
 
             if (window.location.search.substr(1).includes('debug')) {
                 for (var prop in f.properties) {
@@ -589,6 +632,7 @@ $bevDate = $line['date'];
 
     L.control.legend({
         items: [
+            {checkboxname: "copy-mouse-coordinates", label: 'Mauskoordinaten mit Strg-C kopieren', checkboxchecked: false},
             {checkboxname: "zoom", label: 'Zoom-Level mitkopieren', checkboxchecked: false},
             {checkboxname: "arraybrackets", label: 'Eckige Klammern mitkopieren', checkboxchecked: true},
         ],
@@ -596,6 +640,29 @@ $bevDate = $line['date'];
         // insert different label for the collapsed legend button.
         buttonHtml: 'Zwischenablage'
     }).addTo(map);
+    function setCheckboxEnabled(checkboxName, enabled) {
+        const checkbox = document.getElementById('checkbox-' + checkboxName);
+        if (checkbox === null) {
+            return;
+        }
+        checkbox.disabled = !enabled;
+        const container = checkbox.closest('label') || checkbox.parentElement;
+        if (container !== null) {
+            container.style.opacity = enabled ? '' : '0.5';
+        }
+    }
+
+    function updateClipboardCheckboxesState() {
+        const copyMouseCoordinatesCheckbox = document.getElementById('checkbox-copy-mouse-coordinates');
+        const enabled = copyMouseCoordinatesCheckbox !== null && copyMouseCoordinatesCheckbox.checked === true;
+        setCheckboxEnabled('zoom', enabled);
+        setCheckboxEnabled('arraybrackets', enabled);
+    }
+    const copyMouseCoordinatesCheckbox = document.getElementById('checkbox-copy-mouse-coordinates');
+    if (copyMouseCoordinatesCheckbox !== null) {
+        copyMouseCoordinatesCheckbox.addEventListener('change', updateClipboardCheckboxesState);
+    }
+    updateClipboardCheckboxesState();
 
     L.control.legend({
         items: [
@@ -624,6 +691,19 @@ $bevDate = $line['date'];
     document.body.addEventListener('keydown', event => {
         if (event.key == 'Control') ctrlActive = true;
         if (ctrlActive == true && event.code == 'KeyC') {
+            const copyMouseCoordinatesCheckbox = document.getElementById('checkbox-copy-mouse-coordinates');
+            if (copyMouseCoordinatesCheckbox === null || copyMouseCoordinatesCheckbox.checked !== true) {
+                return;
+            }
+            const selection = window.getSelection ? window.getSelection().toString() : '';
+            const activeElement = document.activeElement;
+            const isEditable = activeElement !== null
+                && (activeElement.tagName === 'INPUT'
+                    || activeElement.tagName === 'TEXTAREA'
+                    || activeElement.isContentEditable);
+            if (selection.length > 0 || isEditable) {
+                return;
+            }
 
             // this disables the browsers default copy functionality
             event.preventDefault()
@@ -642,8 +722,22 @@ $bevDate = $line['date'];
         }
     });
 
+    document.body.addEventListener('click', event => {
+        const copyLink = event.target.closest('.copy-address-coordinates');
+        if (copyLink === null) {
+            return;
+        }
+        event.preventDefault();
+        const lat = Number(copyLink.dataset.lat);
+        const lon = Number(copyLink.dataset.lon);
+        if (Number.isNaN(lat) || Number.isNaN(lon)) {
+            return;
+        }
+        copyAddressCoordinates(lat, lon);
+    });
+
     const help = document.getElementById('help');
-    help.innerHTML = "Der aktuelle Standort kann mittels Strg-C in die Zwischenablage kopiert werden.";
+    help.innerHTML = "Im Menü \"Zwischenablage\" kann das Kopieren der Mauskoordinaten per Strg-C aktiviert werden.";
     help.style.display = 'block';
     helpDivTimeout();
 
