@@ -77,6 +77,9 @@ $bevDate = $line['date'];
             font-weight: bold;
             padding: 0;
             text-shadow: none;
+            min-width: 24px;
+            text-align: center;
+            font-variant-numeric: tabular-nums;
         }
 
         .overlap-popup-scroll {
@@ -258,17 +261,20 @@ $bevDate = $line['date'];
             });
             const baseLatLng = entries[0].originalLatLng;
             let collapsedMarker = collapsedOverlapMarkers.get(coordinateKey);
+            const overlapDigits = overlapCount.toString().length;
+            const collapsedMarkerRadius = Math.max((coincidentMarkerDiameter / 2) + 2, 8 + (overlapDigits * 2));
             if (collapsedMarker === undefined) {
                 const marker = L.circleMarker(baseLatLng, {
                     color: collapsedOverlapColor,
                     fillColor: collapsedOverlapColor,
-                    radius: (coincidentMarkerDiameter / 2) + 2,
+                    radius: collapsedMarkerRadius,
                     fillOpacity: 0.9,
                     weight: 2
                 });
                 collapsedMarker = {marker: marker};
                 collapsedOverlapMarkers.set(coordinateKey, collapsedMarker);
             }
+            collapsedMarker.marker.setRadius(collapsedMarkerRadius);
             collapsedMarker.marker.setLatLng(baseLatLng);
             collapsedMarker.marker.bindPopup(getCollapsedOverlapPopup(entries, overlapCount));
             collapsedMarker.marker.unbindTooltip();
