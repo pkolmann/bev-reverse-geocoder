@@ -68,6 +68,24 @@ $bevDate = $line['date'];
             text-shadow: 0 0 2px #fff, 0 0 2px #fff;
         }
 
+        .overlap-count-label {
+            background: transparent;
+            border: 0;
+            box-shadow: none;
+            color: #fff;
+            font-size: 11px;
+            font-weight: bold;
+            padding: 0;
+            text-shadow: none;
+        }
+
+        .overlap-popup-scroll {
+            max-height: 320px;
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding-right: 4px;
+        }
+
         .helpcontainer {
             position: absolute;
             z-index: 10;
@@ -144,12 +162,14 @@ $bevDate = $line['date'];
     const markerGroups = new Map();
     const seenAddresses = new Set();
     const coincidentMarkerDiameter = 20;
+    const collapsedOverlapColor = '#8a2be2';
+    const collapsedOverlapMarkers = new Map();
     const houseNumberMarkers = [];
     const visibleHouseNumbers = new Set();
 
     function positionCoincidentMarkers(entries) {
         const zoom = map.getZoom();
-        const spreadMarkers = zoom === 18 || zoom === 19 || zoom === 20;
+        const spreadMarkers = showCoincidentMarkerBlossom() && (zoom === 18 || zoom === 19 || zoom === 20);
         entries.forEach(function(entry, index) {
             if (!spreadMarkers || index === 0) {
                 entry.marker.setLatLng(entry.originalLatLng);
@@ -173,8 +193,113 @@ $bevDate = $line['date'];
         });
     }
 
+    function countOverlappingHouseNumbers(entries) {
+        let count = 0;
+        entries.forEach(function(entry) {
+            if (entry.hasHouseNumber) {
+                count += 1;
+            }
+        });
+        return count;
+    }
+
+    function getCollapsedOverlapPopup(entries, overlapCount) {
+        const out = [];
+        out.push("Überlappende Hausnummern: " + overlapCount + "<br/>");
+        out.push('<div class="overlap-popup-scroll">');
+        entries.forEach(function(entry) {
+            if (!entry.hasHouseNumber) {
+                return;
+            }
+            const props = entry.feature.properties || {};
+            let address = '';
+            if ('street' in props && props.street !== '') {
+                address += props.street;
+            }
+            if ('house_number' in props && props.house_number !== '') {
+                if (address !== '') { address += ' '; }
+                address += props.house_number;
+            }
+            if ('postcode' in props && props.postcode !== '') {
+                if (address !== '') { address += ', '; }
+                address += props.postcode;
+            }
+            if ('municipality' in props && props.municipality !== '') {
+                if (address !== '') { address += ' '; }
+                address += props.municipality;
+            }
+            if (address !== '') {
+                out.push("- " + address + "<br/>");
+            }
+        });
+        const addressCoordinates = getAddressCoordinatesFromFeature(entries[0].feature);
+        if (addressCoordinates !== null) {
+            out.push('<a href="#" class="copy-address-coordinates" data-lat="' + addressCoordinates.lat + '" data-lon="' + addressCoordinates.lon + '">Adresskoordinaten kopieren</a><br/>');
+        }
+        out.push('</div>');
+        return out.join('');
+    }
+
+    function removeCollapsedOverlapMarker(coordinateKey) {
+        const collapsedMarker = collapsedOverlapMarkers.get(coordinateKey);
+        if (collapsedMarker === undefined) {
+            return;
+        }
+        map.removeLayer(collapsedMarker.marker);
+        collapsedOverlapMarkers.delete(coordinateKey);
+    }
+
+    function updateCoincidentMarkerGroupDisplay(coordinateKey, entries) {
+        const overlapCount = countOverlappingHouseNumbers(entries);
+        const shouldCollapse = !showCoincidentMarkerBlossom() && overlapCount > 1;
+        if (shouldCollapse) {
+            entries.forEach(function(entry) {
+                map.removeLayer(entry.marker);
+            });
+            const baseLatLng = entries[0].originalLatLng;
+            let collapsedMarker = collapsedOverlapMarkers.get(coordinateKey);
+            if (collapsedMarker === undefined) {
+                const marker = L.circleMarker(baseLatLng, {
+                    color: collapsedOverlapColor,
+                    fillColor: collapsedOverlapColor,
+                    radius: (coincidentMarkerDiameter / 2) + 2,
+                    fillOpacity: 0.9,
+                    weight: 2
+                });
+                collapsedMarker = {marker: marker};
+                collapsedOverlapMarkers.set(coordinateKey, collapsedMarker);
+            }
+            collapsedMarker.marker.setLatLng(baseLatLng);
+            collapsedMarker.marker.bindPopup(getCollapsedOverlapPopup(entries, overlapCount));
+            collapsedMarker.marker.unbindTooltip();
+            const overlapLabel = document.createElement('span');
+            overlapLabel.textContent = overlapCount;
+            collapsedMarker.marker.bindTooltip(overlapLabel, {
+                permanent: true,
+                direction: 'center',
+                className: 'overlap-count-label',
+                interactive: false
+            });
+            collapsedMarker.marker.addTo(map);
+            return;
+        }
+
+        removeCollapsedOverlapMarker(coordinateKey);
+        entries.forEach(function(entry) {
+            entry.marker.addTo(map);
+        });
+        positionCoincidentMarkers(entries);
+    }
+
     function updateCoincidentMarkerPositions() {
-        markerGroups.forEach(positionCoincidentMarkers);
+        markerGroups.forEach(function(entries, coordinateKey) {
+            updateCoincidentMarkerGroupDisplay(coordinateKey, entries);
+        });
+    }
+
+    function showCoincidentMarkerBlossom() {
+        const checkbox = document.getElementById('checkbox-coincident-markers-blossom');
+        return checkbox === null || checkbox.checked;
     }
 
     function getAddressCoordinatesFromFeature(feature) {
@@ -492,20 +617,21 @@ $bevDate = $line['date'];
                         radius: coincidentMarkerDiameter / 2,
                         fillOpacity: 0.5
                     });
-                    entries.push({
+                    const hasHouseNumber = 'house_number' in properties
+                        && properties.house_number !== null
+                        && properties.house_number !== '';
+                    const coincidentEntry = {
                         marker: marker,
-                        originalLatLng: latlng
-                    });
-                    positionCoincidentMarkers(entries);
+                        originalLatLng: latlng,
+                        hasHouseNumber: hasHouseNumber,
+                        feature: geoJsonPoint
+                    };
+                    entries.push(coincidentEntry);
 
-                    if ('properties' in geoJsonPoint
-                        && 'house_number' in geoJsonPoint.properties
-                        && geoJsonPoint.properties['house_number'] != null
-                        && geoJsonPoint.properties['house_number'] !== ''
-                    ) {
+                    if (hasHouseNumber) {
                         const entry = {
                             marker: marker,
-                            houseNumber: geoJsonPoint.properties['house_number']
+                            houseNumber: properties.house_number
                         };
                         houseNumberMarkers.push(entry);
                         marker.on('add', function() {
@@ -516,10 +642,12 @@ $bevDate = $line['date'];
                         });
                     }
 
+                    updateCoincidentMarkerGroupDisplay(coordinateKey, entries);
                     return marker;
                 }
             }
         ).addTo(map);
+        geojsonLayer.on('data:loaded', updateHouseNumberLabels);
     }
 
     if (location.hash == '') {
@@ -624,6 +752,7 @@ $bevDate = $line['date'];
             {color: colors['08'], label: 'Industrie- und Lagergebäude'},
             {color: colors['09'], label: 'Gebäude für Kultur- und Freizeitzwecke sowie<br>das Bildungs- und Gesundheitswesen'},
             {color: '#ffbfc2', label: 'Adresse ohne Gebäudetyp'},
+            {color: collapsedOverlapColor, label: 'Überlappte Hausnummern (ohne Aufblühen)'},
         ],
         collapsed: true,
         // insert different label for the collapsed legend button.
@@ -666,11 +795,19 @@ $bevDate = $line['date'];
 
     L.control.legend({
         items: [
+            {checkboxname: "coincident-markers-blossom", label: 'Überlappende Adressen aufblühen', checkboxchecked: true},
             {checkboxname: "house-numbers", label: 'Hausnummern anzeigen (ab Zoom 18)', checkboxchecked: true},
         ],
         collapsed: true,
         buttonHtml: 'Beschriftung'
     }).addTo(map);
+    const coincidentMarkersBlossomCheckbox = document.getElementById('checkbox-coincident-markers-blossom');
+    if (coincidentMarkersBlossomCheckbox !== null) {
+        coincidentMarkersBlossomCheckbox.addEventListener('change', function() {
+            updateCoincidentMarkerPositions();
+            updateHouseNumberLabels();
+        });
+    }
     document.getElementById('checkbox-house-numbers').addEventListener('change', updateHouseNumberLabels);
     map.on('moveend', updateHouseNumberLabels);
 
