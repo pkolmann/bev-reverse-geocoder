@@ -139,11 +139,43 @@ $bevDate = $line['date'];
         return [[minX, minY], [maxX, maxY]];
     }
 
-    let markers = {};
     let adrcds = {};
     let streets = {};
+    const markerGroups = new Map();
+    const seenAddresses = new Set();
+    const coincidentMarkerDiameter = 20;
     const houseNumberMarkers = [];
     const visibleHouseNumbers = new Set();
+
+    function positionCoincidentMarkers(entries) {
+        const zoom = map.getZoom();
+        const spreadMarkers = zoom === 18 || zoom === 19 || zoom === 20;
+        entries.forEach(function(entry, index) {
+            if (!spreadMarkers || index === 0) {
+                entry.marker.setLatLng(entry.originalLatLng);
+                return;
+            }
+            const markerIndex = index - 1;
+            let ring = 1;
+            let ringStart = 0;
+            let ringCount = 8;
+            while (markerIndex >= ringStart + ringCount) {
+                ringStart += ringCount;
+                ring += 1;
+                ringCount = 8 * ring;
+            }
+            const positionInRing = markerIndex - ringStart;
+            const angle = (2 * Math.PI * positionInRing) / ringCount;
+            const radius = ring * coincidentMarkerDiameter;
+            const offset = [Math.cos(angle) * radius, Math.sin(angle) * radius];
+            const point = map.project(entry.originalLatLng, zoom).add(L.point(offset));
+            entry.marker.setLatLng(map.unproject(point, zoom));
+        });
+    }
+
+    function updateCoincidentMarkerPositions() {
+        markerGroups.forEach(positionCoincidentMarkers);
+    }
 
     function showHouseNumberLabels() {
         const checkbox = document.getElementById('checkbox-house-numbers');
@@ -376,10 +408,21 @@ $bevDate = $line['date'];
             {
                 onEachFeature:popUp,
                 pointToLayer: function(geoJsonPoint, latlng) {
-                    if (latlng in markers) {
+                    const properties = geoJsonPoint.properties || {};
+                    const addressId = properties.adrcd;
+                    if (addressId && seenAddresses.has(addressId)) {
                         return null;
                     }
-                    markers[latlng] = 1;
+                    if (addressId) {
+                        seenAddresses.add(addressId);
+                    }
+
+                    const coordinateKey = latlng.lat + ',' + latlng.lng;
+                    let entries = markerGroups.get(coordinateKey);
+                    if (!entries) {
+                        entries = [];
+                        markerGroups.set(coordinateKey, entries);
+                    }
 
                     var markerColor = '#ffbfc2';
                     if ('properties' in geoJsonPoint 
@@ -403,8 +446,15 @@ $bevDate = $line['date'];
 
                     var marker = L.circleMarker(latlng, {
                         color: markerColor,
+                        radius: coincidentMarkerDiameter / 2,
                         fillOpacity: 0.5
                     });
+                    entries.push({
+                        marker: marker,
+                        originalLatLng: latlng
+                    });
+                    positionCoincidentMarkers(entries);
+
                     if ('properties' in geoJsonPoint
                         && 'house_number' in geoJsonPoint.properties
                         && geoJsonPoint.properties['house_number'] != null
@@ -448,6 +498,10 @@ $bevDate = $line['date'];
 
     map.on('locationfound', onLocationFound);
     map.on('locationerror', onLocationError);
+    map.on('zoomend', function() {
+        updateCoincidentMarkerPositions();
+        updateHouseNumberLabels();
+    });
 
 
     L.easyButton( '<span class="locator">&target;</span>', function(){
