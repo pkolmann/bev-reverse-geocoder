@@ -11,6 +11,8 @@ Data: © Österreichisches Adressregister 2021, N 23806/2017 (Stichtagsdaten vom
 The map view (`php_api/web/map/`) now includes an address search that uses only local BEV address data from the
 database (`bev_addresses`). It does not call external geocoding services.
 
+Ctrl-left-click on the map (including an address marker) to inspect the reverse-geocoding JSON at that location.
+
 ## Example
 
 The request

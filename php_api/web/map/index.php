@@ -89,6 +89,13 @@ $bevDate = $line['date'];
             padding-right: 4px;
         }
 
+        .reverse-geocode-popup {
+            max-width: min(500px, 70vw);
+            max-height: 320px;
+            overflow: auto;
+            margin: 0;
+        }
+
         .helpcontainer {
             position: absolute;
             z-index: 10;
@@ -1211,6 +1218,42 @@ $bevDate = $line['date'];
         .bindPopup('Hello world!')
         .on('click', function() { alert('Clicked on a member of the group!'); })
         .addTo(map);
+
+    map.getContainer().addEventListener('click', function(event) {
+        if (!event.ctrlKey || event.button !== 0 || event.target.closest('.leaflet-control')) {
+            return;
+        }
+
+        event.stopPropagation();
+        const latlng = map.mouseEventToLatLng(event);
+        const content = document.createElement('pre');
+        content.className = 'reverse-geocode-popup';
+        content.textContent = 'Loading...';
+        const popup = L.popup({maxWidth: 550})
+            .setLatLng(latlng)
+            .setContent(content)
+            .openOn(map);
+
+        const params = new URLSearchParams({
+            lat: latlng.lat,
+            lon: latlng.lng,
+            distance: 30,
+            limit: 5,
+            epsg: 4326
+        });
+        fetch('../reverse-geocode.php?' + params.toString())
+            .then(function(response) {
+                return response.json();
+            })
+            .then(function(data) {
+                content.textContent = JSON.stringify(data, null, 2);
+                popup.update();
+            })
+            .catch(function(error) {
+                content.textContent = 'Reverse geocoding failed: ' + error.message;
+                popup.update();
+            });
+    }, true);
 
 
     map.on('click', function(e) {
