@@ -1,10 +1,14 @@
 -- Delete addresses with no house number.
+SELECT 'Nr of houses without house_number to be deleted:' AS comment, COUNT(*) AS count_no_house_number_to_delete
+FROM bev_addresses
+WHERE house_number = '';
 DELETE FROM bev_addresses WHERE house_number = '';
 
 -- Mark addresses that have an associated locality in the BEV database as type "place".
 UPDATE bev_addresses SET address_type='place'  WHERE street IN (SELECT DISTINCT(locality) FROM bev_addresses);
 
 -- Correct addresses which are marked as "street" type but are of type "place".
+SELECT ' -- Correct addresses which are marked as "street" type but are of type "place". --' AS comment;
 UPDATE bev_addresses SET address_type = 'street'
 --SELECT municipality, street, count(house_number) FROM bev_addresses
 WHERE
@@ -221,6 +225,7 @@ WHERE
 
 
 -- Remove " ,alle [geraden|ungeraden] Zahlen[ des Intervalls]" strings from the house numbers.
+SELECT ' -- Remove " ,alle [geraden|ungeraden] Zahlen[ des Intervalls]" strings from the house numbers. --' AS comment;
 UPDATE bev_addresses SET house_number=split_part(house_number, ', alle', 1)
   WHERE house_number LIKE '%alle geraden%'
   OR house_number LIKE '%alle ungeraden%';
@@ -228,11 +233,14 @@ UPDATE bev_addresses SET house_number=split_part(house_number, ', alle', 1)
 
 
 -- Remove the place name at the end of each "Bahnstraße" in the municipality of Ebreichsdorf.
+SELECT ' -- Remove the place name at the end of each "Bahnstraße" in the municipality of Ebreichsdorf. --' AS comment;
 UPDATE bev_addresses SET street = 'Bahnstraße' WHERE municipality = 'Ebreichsdorf' AND street LIKE 'Bahnstraße %';
 
 
 -- In Wildschönau, streets are depicted as "street, locality". We delete the part after the comma because the locality
 -- can be found in the "locality" column anyway.
+SELECT CONCAT(' -- In Wildschönau, streets are depicted as "street, locality". We delete the part after the comma ',
+              'because the locality can be found in the "locality" column anyway. --') AS comment;
 UPDATE bev_addresses SET street=split_part(street, ', ', 1)
   WHERE municipality = 'Wildschönau';
 
@@ -251,32 +259,43 @@ UPDATE bev_addresses SET street=split_part(street, ', ', 1)
     'Ranshofen'
   );*/
 
----- Set the column "municipality_has_ambiguous_addresses" to TRUE for addresses in municipalities that have ambiguous
----- addresses. This happens if one municipality has a specific combination of postcode and street distributed over
----- multiple localities (see Amstetten, for example). This is important because then, we need to set the "addr:city" tag
----- to the value of the locality and not the municipality so that the address is unique.
---UPDATE bev_addresses
---SET municipality_has_ambiguous_addresses = TRUE
---WHERE municipality IN (
---  SELECT municipality FROM (
---    SELECT DISTINCT
---      municipality,
---      string_agg(locality, ', ' ORDER BY locality) AS localities,
---      postcode,
---      street,
---      COUNT(DISTINCT(locality))
---    FROM
---      bev_addresses
---    GROUP BY
---      municipality,
---      postcode,
---      street,
---      house_number
---    HAVING
---      COUNT(DISTINCT(locality)) > 1
---  ) as non_unique_addresses
---);
+-- -- Set the column "municipality_has_ambiguous_addresses" to TRUE for addresses in municipalities that have ambiguous
+-- -- addresses. This happens if one municipality has a specific combination of postcode and street distributed over
+-- -- multiple localities (see Amstetten, for example). This is important because then, we need to set the "addr:city" tag
+-- -- to the value of the locality and not the municipality so that the address is unique.
+-- SELECT CONCAT(' -- Set the column "municipality_has_ambiguous_addresses" to TRUE for addresses in municipalities that ',
+--               'have ambiguous addresses. This happens if one municipality has a specific combination of postcode and ',
+--               'street distributed over multiple localities (see Amstetten, for example). This is important because then, ',
+--               'we need to set the "addr:city" tag to the value of the locality and not the municipality so that the ',
+--               'address is unique. --') AS comment;
+-- UPDATE bev_addresses
+-- SET municipality_has_ambiguous_addresses = TRUE
+-- WHERE municipality IN (
+--   SELECT municipality FROM (
+--     SELECT DISTINCT
+--       municipality,
+--       string_agg(locality, ', ' ORDER BY locality) AS localities,
+--       postcode,
+--       street,
+--       COUNT(DISTINCT(locality))
+--     FROM
+--       bev_addresses
+--     GROUP BY
+--       municipality,
+--       postcode,
+--       street,
+--       house_number
+--     HAVING
+--       COUNT(DISTINCT(locality)) > 1
+--   ) as non_unique_addresses
+-- );
+
 -- Same as above but now only those Streets will get the flag that are relevant, not the whole municipality.
+SELECT CONCAT(" -- Set the column "municipality_has_ambiguous_addresses" to TRUE for addresses in municipalities that ",
+              "have ambiguous addresses. This happens if one municipality has a specific combination of postcode and ",
+              "street distributed over multiple localities (see Amstetten, for example). This is important because ",
+              "then, we need to set the "addr:city" tag to the value of the locality and not the municipality so that ",
+              "the address is unique. --") AS comment;
 WITH non_unique_locality_streets AS (
 	SELECT DISTINCT
       municipality,
@@ -312,22 +331,30 @@ WHERE nu.municipality = b.municipality
 
 
 -- Clean up the locality strings of the cities of Vienna, Graz, and Klagenfurt
+SELECT ' -- Clean up the locality strings of the cities of Vienna, Graz, and Klagenfurt --' AS comment;
 UPDATE bev_addresses SET locality = split_part(locality, ',', 2)
   WHERE municipality = 'Wien';
 
+SELECT ' -- Clean up the locality strings of the cities of Graz and Klagenfurt --' AS comment;
 UPDATE bev_addresses SET locality = split_part(locality, ':', 2)
   WHERE municipality = 'Graz';
 
+SELECT ' -- Clean up the locality strings of the city of Klagenfurt --' AS comment;
 UPDATE bev_addresses SET locality = split_part(locality, ':', 2)
   WHERE municipality = 'Klagenfurt am Wörthersee';
 
 -- This one is abbreviated in the BEV dataset.
+SELECT ' -- Correct the locality string of the municipality of Völkermarkt --' AS comment;
 UPDATE bev_addresses SET locality = 'Völkermarkter Vorstadt'
   WHERE locality = 'Völkermarkt.Vorst.';
 
 -- In Carinthia's municipality of Frauenstein, most streets are named like "<hamlet>/<street>". The following
 -- statement corrects this to simply "<street>".
+SELECT CONCAT(' -- In Carinthia''s municipality of Frauenstein, most streets are named like "<hamlet>/<street>". The ',
+              'following statement corrects this to simply "<street>". --') AS comment;
 UPDATE bev_addresses SET street=split_part(street, '/', 2) WHERE municipality='Frauenstein' and street like '%/%';
 
--- In the same municipality, there are streets that end with "-W.". The followin statement corrects this to "-Weg".
+-- In the same municipality, there are streets that end with "-W.". The following statement corrects this to "-Weg".
+SELECT CONCAT(' -- In the same municipality, there are streets that end with "-W.". The following statement corrects ',
+              'this to "-Weg". --') AS comment;
 UPDATE bev_addresses SET street=replace(street, '-W.', '-Weg') WHERE municipality='Frauenstein' AND street LIKE '%-W.';
