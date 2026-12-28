@@ -4,8 +4,27 @@ FROM bev_addresses
 WHERE house_number = '';
 DELETE FROM bev_addresses WHERE house_number = '';
 
--- Mark addresses that have an associated locality in the BEV database as type "place".
-UPDATE bev_addresses SET address_type='place'  WHERE street IN (SELECT DISTINCT(locality) FROM bev_addresses);
+-- Identify place-based addressing candidates: All addresses within the locality use the locality name.
+SELECT ' -- Identify place-based addressing candidates: All addresses within the locality use the locality name. --' AS comment;
+WITH locality_stats AS (
+    SELECT
+        gkz,
+        okz,
+        locality,
+        COUNT(*) AS total_addresses,
+        COUNT(*) FILTER (
+            WHERE street <> locality
+        ) AS other_street_addresses
+    FROM bev_addresses
+    GROUP BY gkz, okz, locality
+)
+UPDATE bev_addresses a
+SET address_type = 'place'
+FROM locality_stats s
+WHERE a.gkz = s.gkz
+  AND a.okz = s.okz
+  AND a.locality = s.locality
+  AND s.other_street_addresses = 0;
 
 -- Correct addresses which are marked as "street" type but are of type "place".
 SELECT ' -- Correct addresses which are marked as "street" type but are of type "place". --' AS comment;
