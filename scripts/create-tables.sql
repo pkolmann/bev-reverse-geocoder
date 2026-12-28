@@ -28,6 +28,8 @@ CREATE TABLE bev_addresses
   house_attribute character varying,
   gkz character varying,
   okz character varying,
+  skz character varying,
+  objkz character varying,
   adrcd character varying,
   subcd character varying,
   point geography(Point,4326) NOT NULL,

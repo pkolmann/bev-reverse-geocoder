@@ -72,13 +72,10 @@ def main():
 
         # Iterate through the file and insert rows.
         with open(args.file) as f:
-            # Skip the first line as it contains only the header.
-            next(f)
-
             previous_percentage = 0
             i = 0
 
-            for line in csv.reader(f, quotechar='"', delimiter=";", quoting=csv.QUOTE_MINIMAL):
+            for line in csv.DictReader(f, quotechar='"', delimiter=";", quoting=csv.QUOTE_MINIMAL):
                 # Print the percentage. Taken from https://github.com/scubbx/convert-bev-address-data-python/blob/master/convert-addresses.py
                 current_percentage = round(float(i) / total_addresses * 100, 2)
                 if current_percentage != previous_percentage:
@@ -90,13 +87,16 @@ def main():
 
                 i += 1
 
-                statement = "INSERT INTO " + \
-                            args.table + \
-                            "(municipality, locality, postcode, street, house_number, subaddress, house_name, address_type, " \
-                            "house_attribute, house_function, gkz, okz, adrcd, subcd, point, address_point)" \
-                            "VALUES (%s, %s, %s, %s, %s, %s, %s, 'unknown', " \
-                            "%s, %s, %s, %s, %s, %s, ST_SetSRID(ST_MakePoint(%s, %s),4326), " \
-                            "ST_SetSRID(ST_MakePoint(%s, %s),4326))"
+                statement = f"""
+                            INSERT INTO {args.table}
+                            (municipality, locality, postcode, street, house_number, subaddress, house_name,
+                             address_type, house_attribute, house_function, gkz, okz, skz, objkz, adrcd, subcd,
+                             point, address_point
+                            )
+                            VALUES (%s, %s, %s, %s, %s, %s, %s, 'unknown', %s, %s, %s, %s, %s, %s, %s, %s,
+                                    ST_SetSRID(ST_MakePoint(%s, %s), 4326),
+                                    ST_SetSRID(ST_MakePoint(%s, %s), 4326))
+                            """
 
                 # gemeinde  - 0
                 # ortschaft - 1
@@ -116,24 +116,40 @@ def main():
                 # adrcd - 15
                 # subcd - 16
                 # okz - 17
-                # strassenname_mehrdeutig - 18
-                # hauseigenschaft - 19
-                # hausfunktion - 20
+                # skz - 18
+                # objkz - 19
+                # strassenname_mehrdeutig - 20
+                # hauseigenschaft - 21
+                # hausfunktion - 22
 
                 # Do some basic data validation.
-                if len(line) == 21 and (is_float(line[8]) or is_float(line[11])) and (is_float(line[9]) or is_float(line[12])):
+                if len(line) == 23 and (
+                        is_float(line['haus_x']) or is_float(line['adress_x'])
+                ) and (
+                        is_float(line['haus_y']) or is_float(line['adress_y'])
+                ):
                     try:
-                        # if haus_x is not float, use adress_x adress_y
-                        if is_float(line[8]):
-                            cursor.execute(statement, (
-                                line[0], line[1], int(line[2]), line[3], line[6], line[13], line[7], line[19], line[20],
-                                line[10], line[17], line[15], line[16], line[8], line[9], line[11], line[12],)
-                           )
+                        # if haus_x/y is not float, use adress_x adress_y
+                        if is_float(line['haus_x']) and is_float(line['haus_y']):
+                            cursor.execute(
+                                statement, (
+                                    line['gemeinde'], line['ortschaft'], int(line['plz']), line['strasse'],
+                                    line['hausnummer'], line['subadresse'], line['hausname'], line['hauseigenschaft'],
+                                    line['hausfunktion'], line['gkz'], line['okz'], line['skz'], line['objkz'],
+                                    line['adrcd'], line['subcd'],
+                                    line['haus_x'], line['haus_y'], line['adress_x'], line['adress_y'],
+                                )
+                            )
                         else:
-                            cursor.execute(statement, (
-                                line[0], line[1], int(line[2]), line[3], line[6], line[13], line[7], line[19], line[20],
-                                line[10], line[17], line[15], line[16], line[11], line[12], line[11], line[12],)
-                           )
+                            cursor.execute(
+                                statement, (
+                                    line['gemeinde'], line['ortschaft'], int(line['plz']), line['strasse'],
+                                    line['hausnummer'], line['subadresse'], line['hausname'], line['hauseigenschaft'],
+                                    line['hausfunktion'], line['gkz'], line['okz'], line['skz'], line['objkz'],
+                                    line['adrcd'], line['subcd'],
+                                    line['adress_x'], line['adress_y'], line['adress_x'], line['adress_y'],
+                                )
+                            )
 
                     except Exception as e:
                         print("I can't insert the row '%s'! The exception was: %s" % (line, e,))
@@ -142,7 +158,10 @@ def main():
                         sys.exit(1)
                 else:
                     print(
-                        "There is something wrong with this line: '%s'. Please check if the column count is 21 and the data types are correct." % line)
+                        "There is something wrong with this line: '%s'. Please check if the column count is 23 and " +
+                        "the data types are correct." % line
+                    )
+                    sys.exit(-1)
 
         print()
         try:
