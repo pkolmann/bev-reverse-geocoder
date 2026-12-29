@@ -16,6 +16,15 @@ function respond($status, $payload) {
     die;
 }
 
+function build_ilike_all_tokens_clause($expression, $tokens, &$params) {
+    $clauses = array();
+    foreach ($tokens as $token) {
+        $params[] = '%'.$token.'%';
+        $clauses[] = $expression . ' ILIKE $' . count($params);
+    }
+    return implode(' AND ', $clauses);
+}
+
 $step = '';
 if (array_key_exists('step', $_GET)) {
     $step = trim($_GET['step']);
@@ -34,7 +43,17 @@ if ($step === 'free') {
         respond('bad_request', array("message" => "Missing query parameter q."));
     }
 
-    $like = '%'.$q.'%';
+    $tokens = preg_split('/[\s,;]+/u', $q, -1, PREG_SPLIT_NO_EMPTY);
+    if ($tokens === false || count($tokens) === 0) {
+        respond('bad_request', array("message" => "Missing query parameter q."));
+    }
+
+    $addressParams = array();
+    $addressWhere = build_ilike_all_tokens_clause(
+        "CONCAT_WS(' ', municipality, locality, postcode, street, COALESCE(house_number, ''), COALESCE(subaddress, ''))",
+        $tokens,
+        $addressParams
+    );
 
     $addressQuery = <<<SQL
       SELECT
@@ -50,7 +69,7 @@ if ($step === 'free') {
         ST_Y(point::geometry) AS lat,
         ST_X(point::geometry) AS lon
       FROM bev_addresses b
-      WHERE CONCAT_WS(' ', municipality, locality, postcode, street, COALESCE(house_number, ''), COALESCE(subaddress, '')) ILIKE $1
+      WHERE $addressWhere
       ORDER BY
         CASE
           WHEN b.house_number ~ '^[0-9]+' THEN substring(b.house_number from '^[0-9]+')::int
@@ -66,6 +85,13 @@ if ($step === 'free') {
       LIMIT 60
 SQL;
 
+    $streetParams = array();
+    $streetWhere = build_ilike_all_tokens_clause(
+        "CONCAT_WS(' ', municipality, locality, postcode, street)",
+        $tokens,
+        $streetParams
+    );
+
     $streetQuery = <<<SQL
       SELECT
         gkz,
@@ -78,11 +104,18 @@ SQL;
         ST_Y(ST_Centroid(ST_Collect(point::geometry))) AS lat,
         ST_X(ST_Centroid(ST_Collect(point::geometry))) AS lon
       FROM bev_addresses
-      WHERE street ILIKE $1 OR CONCAT_WS(' ', municipality, locality, postcode, street) ILIKE $1
+      WHERE $streetWhere
       GROUP BY gkz, COALESCE(okz, ''), municipality, locality, postcode, street
       ORDER BY count(*) DESC, municipality, locality, street
       LIMIT 40
 SQL;
+
+    $localityParams = array();
+    $localityWhere = build_ilike_all_tokens_clause(
+        "CONCAT_WS(' ', municipality, locality, postcode)",
+        $tokens,
+        $localityParams
+    );
 
     $localityQuery = <<<SQL
       SELECT
@@ -95,11 +128,18 @@ SQL;
         ST_Y(ST_Centroid(ST_Collect(point::geometry))) AS lat,
         ST_X(ST_Centroid(ST_Collect(point::geometry))) AS lon
       FROM bev_addresses
-      WHERE locality ILIKE $1
+      WHERE $localityWhere
       GROUP BY gkz, COALESCE(okz, ''), municipality, locality
       ORDER BY count(*) DESC, municipality, locality
       LIMIT 40
 SQL;
+
+    $municipalityParams = array();
+    $municipalityWhere = build_ilike_all_tokens_clause(
+        "CONCAT_WS(' ', municipality, postcode)",
+        $tokens,
+        $municipalityParams
+    );
 
     $municipalityQuery = <<<SQL
       SELECT
@@ -110,25 +150,25 @@ SQL;
         ST_Y(ST_Centroid(ST_Collect(point::geometry))) AS lat,
         ST_X(ST_Centroid(ST_Collect(point::geometry))) AS lon
       FROM bev_addresses
-      WHERE municipality ILIKE $1
+      WHERE $municipalityWhere
       GROUP BY gkz, municipality
       ORDER BY count(*) DESC, municipality, gkz
       LIMIT 40
 SQL;
 
-    $addressRows = pg_query_params($dbconn, $addressQuery, array($like));
+    $addressRows = pg_query_params($dbconn, $addressQuery, $addressParams);
     if ($addressRows === false) {
         respond('server_error', array("message" => "There was a problem querying addresses."));
     }
-    $streetRows = pg_query_params($dbconn, $streetQuery, array($like));
+    $streetRows = pg_query_params($dbconn, $streetQuery, $streetParams);
     if ($streetRows === false) {
         respond('server_error', array("message" => "There was a problem querying streets."));
     }
-    $localityRows = pg_query_params($dbconn, $localityQuery, array($like));
+    $localityRows = pg_query_params($dbconn, $localityQuery, $localityParams);
     if ($localityRows === false) {
         respond('server_error', array("message" => "There was a problem querying localities."));
     }
-    $municipalityRows = pg_query_params($dbconn, $municipalityQuery, array($like));
+    $municipalityRows = pg_query_params($dbconn, $municipalityQuery, $municipalityParams);
     if ($municipalityRows === false) {
         respond('server_error', array("message" => "There was a problem querying municipalities."));
     }
