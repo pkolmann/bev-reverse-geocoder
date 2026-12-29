@@ -1,10 +1,10 @@
-<html>
+<html lang="de">
 <body>
 <h1>Adressen sortiert nach der Entfernung zwischen Gebäude und Adresse</h1>
 <p>Kann nach Ort eingeschränkt werden (<b>*</b> für Wildcard möglich):
     <form>
         <label for="ort">Ort:</label>
-        <input type="text" id="ort" name="ort"></input>
+        <input type="text" id="ort" name="ort">
         <input type="submit" value="Submit">
     </form>
 </p>
@@ -85,8 +85,9 @@ while ($line = pg_fetch_array($result, null, PGSQL_ASSOC)) {
         print " ({$line['locality']})";
     }
 
-    if (array_key_exists($line['house_attribute'], $house_attribute_string)) {
-        print " - " . $house_attribute_string[$line['house_attribute']];
+    $house_attribute_string = getHouseAttributeString($line['house_attribute']);
+    if ($house_attribute_string != "") {
+        print " - " . $house_attribute_string;
     }
     if ($line['house_function'] != '') {
         $func = '';
@@ -94,14 +95,15 @@ while ($line = pg_fetch_array($result, null, PGSQL_ASSOC)) {
             if ($func != '') {
                 $func .= ', ';
             }
-            if (array_key_exists($val, $house_function_string)) {
-                $func .= $house_function_string[$val];
-            }
+
+            $func .= getHouseFunctionString($line['house_function']);
         }
         print " - $func";
     }
     print "</a></li>\n";
 }
-
-print "</ul></body></html>";
+?>
+</ul>
+</body>
+</html>
 

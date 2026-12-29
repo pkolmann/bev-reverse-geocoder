@@ -201,9 +201,8 @@ while ($line = pg_fetch_array($result, null, PGSQL_ASSOC)) {
         unset($addr['properties']['address_lat']);
         unset($addr['properties']['address_lon']);
     }
-    if (array_key_exists($line['house_attribute'], $house_attribute_string)) {
-        $addr['properties']['house_attribute_string'] = $house_attribute_string[$line['house_attribute']];
-    }
+    $addr['properties']['house_attribute_string'] = getHouseAttributeString($line['house_attribute']);
+
     if ($line['house_function'] != '') {
         $func = '';
         foreach (explode(',', $line['house_function']) as $val) {

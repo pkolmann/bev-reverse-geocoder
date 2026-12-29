@@ -78,9 +78,15 @@ while ($line = pg_fetch_array($dateResult, null, PGSQL_ASSOC)) {
         'house_attribute' => $line['house_attribute']
     ];
 
-    if (array_key_exists($line['house_attribute'], $house_attribute_string)) {
-        $data[$line['municipality']]['data'][$line['locality']]['data'][$line['street']]
-            [$line['house_number']]['house_attribute_string'] = $house_attribute_string[$line['house_attribute']];
+    $house_attribute_string = getHouseAttributeString($line['house_attribute']);
+    if ($house_attribute_string != "") {
+        $data[$line['municipality']]
+             ['data']
+             [$line['locality']]
+             ['data']
+             [$line['street']]
+             [$line['house_number']]
+             ['house_attribute_string'] = $house_attribute_string;
     }
 
 }
