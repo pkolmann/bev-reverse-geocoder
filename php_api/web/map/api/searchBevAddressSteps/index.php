@@ -16,11 +16,95 @@ function respond($status, $payload) {
     die;
 }
 
-function build_ilike_all_tokens_clause($expression, $tokens, &$params) {
+function build_free_token_where_clause($category, $tokens, &$params) {
     $clauses = array();
     foreach ($tokens as $token) {
-        $params[] = '%'.$token.'%';
-        $clauses[] = $expression . ' ILIKE $' . count($params);
+        $isNumeric = preg_match('/^\d+$/', $token) === 1;
+        if ($category === 'address') {
+            if ($isNumeric) {
+                if (strlen($token) === 4) {
+                    $params[] = $token;
+                    $postcodeIndex = count($params);
+                    $params[] = $token.'%';
+                    $houseIndex = count($params);
+                    $clauses[] = '(postcode = $' . $postcodeIndex .
+                        ' OR COALESCE(house_number, \'\') ILIKE $' . $houseIndex .
+                        ' OR COALESCE(subaddress, \'\') ILIKE $' . $houseIndex . ')';
+                    continue;
+                }
+                $params[] = $token.'%';
+                $houseIndex = count($params);
+                $clauses[] = '(COALESCE(house_number, \'\') ILIKE $' . $houseIndex .
+                    ' OR COALESCE(subaddress, \'\') ILIKE $' . $houseIndex . ')';
+                continue;
+            }
+
+            $params[] = '%'.$token.'%';
+            $index = count($params);
+            $clauses[] = '(municipality ILIKE $' . $index .
+                ' OR locality ILIKE $' . $index .
+                ' OR street ILIKE $' . $index . ')';
+            continue;
+        }
+
+        if ($category === 'street') {
+            if ($isNumeric) {
+                if (strlen($token) === 4) {
+                    $params[] = $token;
+                    $postcodeIndex = count($params);
+                    $params[] = '%'.$token.'%';
+                    $streetIndex = count($params);
+                    $clauses[] = '(postcode = $' . $postcodeIndex . ' OR street ILIKE $' . $streetIndex . ')';
+                    continue;
+                }
+                $params[] = '%'.$token.'%';
+                $index = count($params);
+                $clauses[] = 'street ILIKE $' . $index;
+                continue;
+            }
+
+            $params[] = '%'.$token.'%';
+            $index = count($params);
+            $clauses[] = '(municipality ILIKE $' . $index .
+                ' OR locality ILIKE $' . $index .
+                ' OR street ILIKE $' . $index . ')';
+            continue;
+        }
+
+        if ($category === 'locality') {
+            if ($isNumeric) {
+                if (strlen($token) === 4) {
+                    $params[] = $token;
+                    $index = count($params);
+                    $clauses[] = 'postcode = $' . $index;
+                }
+                continue;
+            }
+
+            $params[] = '%'.$token.'%';
+            $index = count($params);
+            $clauses[] = '(municipality ILIKE $' . $index . ' OR locality ILIKE $' . $index . ')';
+            continue;
+        }
+
+        if ($category === 'municipality') {
+            if ($isNumeric) {
+                if (strlen($token) === 4) {
+                    $params[] = $token;
+                    $index = count($params);
+                    $clauses[] = 'postcode = $' . $index;
+                }
+                continue;
+            }
+
+            $params[] = '%'.$token.'%';
+            $index = count($params);
+            $clauses[] = 'municipality ILIKE $' . $index;
+        }
+    }
+
+    if (count($clauses) === 0) {
+        return 'FALSE';
     }
     return implode(' AND ', $clauses);
 }
@@ -49,11 +133,7 @@ if ($step === 'free') {
     }
 
     $addressParams = array();
-    $addressWhere = build_ilike_all_tokens_clause(
-        "CONCAT_WS(' ', municipality, locality, postcode, street, COALESCE(house_number, ''), COALESCE(subaddress, ''))",
-        $tokens,
-        $addressParams
-    );
+    $addressWhere = build_free_token_where_clause('address', $tokens, $addressParams);
 
     $addressQuery = <<<SQL
       SELECT
@@ -86,11 +166,7 @@ if ($step === 'free') {
 SQL;
 
     $streetParams = array();
-    $streetWhere = build_ilike_all_tokens_clause(
-        "CONCAT_WS(' ', municipality, locality, postcode, street)",
-        $tokens,
-        $streetParams
-    );
+    $streetWhere = build_free_token_where_clause('street', $tokens, $streetParams);
 
     $streetQuery = <<<SQL
       SELECT
@@ -111,11 +187,7 @@ SQL;
 SQL;
 
     $localityParams = array();
-    $localityWhere = build_ilike_all_tokens_clause(
-        "CONCAT_WS(' ', municipality, locality, postcode)",
-        $tokens,
-        $localityParams
-    );
+    $localityWhere = build_free_token_where_clause('locality', $tokens, $localityParams);
 
     $localityQuery = <<<SQL
       SELECT
@@ -135,11 +207,7 @@ SQL;
 SQL;
 
     $municipalityParams = array();
-    $municipalityWhere = build_ilike_all_tokens_clause(
-        "CONCAT_WS(' ', municipality, postcode)",
-        $tokens,
-        $municipalityParams
-    );
+    $municipalityWhere = build_free_token_where_clause('municipality', $tokens, $municipalityParams);
 
     $municipalityQuery = <<<SQL
       SELECT
