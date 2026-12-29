@@ -520,6 +520,12 @@ $bevDate = $line['date'];
                         label += ' [' + result.address_count + ']';
                     }
                     zoom = 16;
+                } else if (result.kind === 'locality') {
+                    label = '[Katastralgemeinde] ' + result.locality + ', ' + result.postcode + ' ' + result.municipality;
+                    if ('address_count' in result) {
+                        label += ' [' + result.address_count + ']';
+                    }
+                    zoom = 14;
                 } else if (result.kind === 'municipality') {
                     label = '[Ort] ' + result.municipality + ' (' + result.postcode + ')';
                     if ('address_count' in result) {

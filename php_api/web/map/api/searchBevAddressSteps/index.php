@@ -78,9 +78,26 @@ SQL;
         ST_Y(ST_Centroid(ST_Collect(point::geometry))) AS lat,
         ST_X(ST_Centroid(ST_Collect(point::geometry))) AS lon
       FROM bev_addresses
-      WHERE CONCAT_WS(' ', municipality, locality, postcode, street) ILIKE $1
+      WHERE street ILIKE $1 OR CONCAT_WS(' ', municipality, locality, postcode, street) ILIKE $1
       GROUP BY gkz, COALESCE(okz, ''), municipality, locality, postcode, street
       ORDER BY count(*) DESC, municipality, locality, street
+      LIMIT 40
+SQL;
+
+    $localityQuery = <<<SQL
+      SELECT
+        gkz,
+        COALESCE(okz, '') AS okz,
+        municipality,
+        locality,
+        string_agg(DISTINCT postcode, ', ' ORDER BY postcode) AS postcode,
+        count(*) AS address_count,
+        ST_Y(ST_Centroid(ST_Collect(point::geometry))) AS lat,
+        ST_X(ST_Centroid(ST_Collect(point::geometry))) AS lon
+      FROM bev_addresses
+      WHERE locality ILIKE $1
+      GROUP BY gkz, COALESCE(okz, ''), municipality, locality
+      ORDER BY count(*) DESC, municipality, locality
       LIMIT 40
 SQL;
 
@@ -93,7 +110,7 @@ SQL;
         ST_Y(ST_Centroid(ST_Collect(point::geometry))) AS lat,
         ST_X(ST_Centroid(ST_Collect(point::geometry))) AS lon
       FROM bev_addresses
-      WHERE municipality ILIKE $1 OR locality ILIKE $1
+      WHERE municipality ILIKE $1
       GROUP BY gkz, municipality
       ORDER BY count(*) DESC, municipality, gkz
       LIMIT 40
@@ -107,6 +124,10 @@ SQL;
     if ($streetRows === false) {
         respond('server_error', array("message" => "There was a problem querying streets."));
     }
+    $localityRows = pg_query_params($dbconn, $localityQuery, array($like));
+    if ($localityRows === false) {
+        respond('server_error', array("message" => "There was a problem querying localities."));
+    }
     $municipalityRows = pg_query_params($dbconn, $municipalityQuery, array($like));
     if ($municipalityRows === false) {
         respond('server_error', array("message" => "There was a problem querying municipalities."));
@@ -114,15 +135,27 @@ SQL;
 
     $data = array();
 
-    while ($line = pg_fetch_array($addressRows, null, PGSQL_ASSOC)) {
+    while ($line = pg_fetch_array($municipalityRows, null, PGSQL_ASSOC)) {
         $data[] = array(
-            "kind" => "address",
+            "kind" => "municipality",
+            "gkz" => strval($line['gkz']),
+            "municipality" => $line['municipality'],
+            "postcode" => $line['postcode'],
+            "address_count" => intval($line['address_count']),
+            "lat" => floatval($line['lat']),
+            "lon" => floatval($line['lon'])
+        );
+    }
+
+    while ($line = pg_fetch_array($localityRows, null, PGSQL_ASSOC)) {
+        $data[] = array(
+            "kind" => "locality",
+            "gkz" => strval($line['gkz']),
+            "okz" => $line['okz'],
             "municipality" => $line['municipality'],
             "locality" => $line['locality'],
             "postcode" => $line['postcode'],
-            "street" => $line['street'],
-            "house_number" => $line['house_number'],
-            "adrcd" => $line['adrcd'],
+            "address_count" => intval($line['address_count']),
             "lat" => floatval($line['lat']),
             "lon" => floatval($line['lon'])
         );
@@ -143,13 +176,15 @@ SQL;
         );
     }
 
-    while ($line = pg_fetch_array($municipalityRows, null, PGSQL_ASSOC)) {
+    while ($line = pg_fetch_array($addressRows, null, PGSQL_ASSOC)) {
         $data[] = array(
-            "kind" => "municipality",
-            "gkz" => strval($line['gkz']),
+            "kind" => "address",
             "municipality" => $line['municipality'],
+            "locality" => $line['locality'],
             "postcode" => $line['postcode'],
-            "address_count" => intval($line['address_count']),
+            "street" => $line['street'],
+            "house_number" => $line['house_number'],
+            "adrcd" => $line['adrcd'],
             "lat" => floatval($line['lat']),
             "lon" => floatval($line['lon'])
         );
