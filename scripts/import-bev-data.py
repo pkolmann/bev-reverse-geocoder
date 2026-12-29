@@ -4,6 +4,25 @@ import psycopg2
 import sys
 import os.path
 import csv
+from pathlib import Path
+from time import perf_counter
+
+
+CORRECTIONS_DIR = Path(__file__).resolve().parent / "correct-data"
+
+
+def execute_corrections(cursor):
+    scripts = sorted(CORRECTIONS_DIR.glob("*.sql"))
+    if not scripts:
+        raise FileNotFoundError("No correction SQL scripts found in %s" % CORRECTIONS_DIR)
+
+    for index, script in enumerate(scripts, 1):
+        print("[%d/%d] %s..." % (index, len(scripts), script.stem), flush=True)
+        statement = script.read_text(encoding="utf-8")
+        start = perf_counter()
+        cursor.execute(statement)
+        elapsed = perf_counter() - start
+        print("  %d rows affected in %.2f seconds." % (cursor.rowcount, elapsed), flush=True)
 
 
 def is_float(value):
@@ -165,11 +184,10 @@ def main():
 
         print()
         try:
-            # Execute the data correction SQL script.
-            print("Executing data correction script.")
-            cursor.execute(open("correct-data.sql", "r").read())
+            print("Executing data correction scripts.", flush=True)
+            execute_corrections(cursor)
         except Exception as e:
-            print("Cannot set the address type! The exception was: %s" % (e,))
+            print("Cannot execute data corrections! The exception was: %s" % (e,))
             conn.rollback()
             conn.close()
             sys.exit(1)
