@@ -150,7 +150,8 @@ $query = <<<SQL
           ST_Distance(b.address_point, b.point) AS address_distance,
           ST_X(ST_Transform(point::geometry, \$3)) AS lon, ST_Y(ST_Transform(point::geometry, \$3)) AS lat,
           ST_X(ST_Transform(address_point::geometry, \$3)) AS address_lon, ST_Y(ST_Transform(address_point::geometry, \$3)) AS address_lat,
-          house_attribute, house_function, CONCAT(adrcd, '-', subcd) AS adrcd
+          house_attribute, house_function, CONCAT(adrcd, '-', subcd) AS adrcd,
+          municipality_has_ambiguous_addresses AS ambiguous_address
   FROM bev_addresses b
   $WHERE
   $ORDER
@@ -180,6 +181,7 @@ if ($result === false) {
 print '{"type": "FeatureCollection", "features": ['."\n";
 $i = 0;
 while ($line = pg_fetch_array($result, null, PGSQL_ASSOC)) {
+    $line['ambiguous_address'] = $line['ambiguous_address'] === 't';
     if ($i > 0) print ",\n";
     $addr = [];
     $addr['geometry'] = [
@@ -204,14 +206,9 @@ while ($line = pg_fetch_array($result, null, PGSQL_ASSOC)) {
     $addr['properties']['house_attribute_string'] = getHouseAttributeString($line['house_attribute']);
 
     if ($line['house_function'] != '') {
-        $func = '';
+        $func = [];
         foreach (explode(',', $line['house_function']) as $val) {
-            if ($func != '') {
-                $func .= ', ';
-            }
-            if (array_key_exists($val, $house_function_string)) {
-                $func .= $house_function_string[$val];
-            }
+            $func[$val] = getHouseFunctionString($val);
         }
         $addr['properties']['house_function_string'] = $func;
     }

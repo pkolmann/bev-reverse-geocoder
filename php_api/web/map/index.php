@@ -20,14 +20,12 @@ $bevDate = $line['date'];
 ?>
 
 <!DOCTYPE html>
-<html>
+<html lang="de">
 <head>
     <title>BEV Address Viewer</title>
 
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <link rel="shortcut icon" type="image/x-icon" href="docs/images/favicon.ico" />
 
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" integrity="sha512-xodZBNTC5n17Xt2atTPuE1HxjVMSvLVW9ocqUKLsCC5CXdbqCmblAshOMAS6/keqq/sMZMZ19scR4PsZChSR7A==" crossorigin=""/>
     <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js" integrity="sha512-XQoYMqMTK8LvdxXYG3nZ448hOEQiglfqkJs1NOQV44cWnUrBc8PkAOcXy20w0vlaXaVUearIOBhiXZ5V3ynxwA==" crossorigin=""></script>
@@ -1005,61 +1003,121 @@ $bevDate = $line['date'];
 
     function popUp(f,l){
         var out = [];
-        if ('properties' in f){
-            var addr = '';
+        if ('properties' in f) {
+            let addr = '';
+            let ambiguous = false;
+            if ('ambiguous_address' in f.properties && f.properties['ambiguous_address'] === true) {
+                ambiguous = true;
+            }
+
             if ('street' in f.properties) {
                 addr += f.properties['street'];
             }
             if ('house_number' in f.properties) {
-                if (addr != '') { addr += ' '; }
+                if (addr != '') {
+                    addr += ' ';
+                }
                 addr += f.properties['house_number'];
             }
-            if (addr != '') { addr += '<br/>'; }
+            if (addr != '') {
+                addr += '<br/>';
+            }
             if ('postcode' in f.properties) {
                 addr += f.properties['postcode'];
             }
-            if ('municipality' in f.properties) {
-                if (addr != '') { addr += ' '; }
+            if ('municipality' in f.properties && !ambiguous) {
+                if (addr != '') {
+                    addr += ' ';
+                }
                 addr += f.properties['municipality'];
             }
-            if ('locality' in f.properties && 'municipality' in f.properties && f.properties['municipality'] != f.properties['locality']) {
-                if (addr != '') { addr += ' - '; }
+            if (
+                'locality' in f.properties
+                && ambiguous
+            ) {
+                if (addr != '') {
+                    addr += ' ';
+                }
                 addr += f.properties['locality'];
             }
 
             if (addr != '') {
-                out.push("Adresse: "+addr+"<br/>");
+                out.push("<b>" + addr + "</b><br/><br/>");
             }
-
+            let newLineNeeded = false;
+            if (
+                'municipality' in f.properties
+                && f.properties['municipality'] !== ''
+                && 'locality' in f.properties
+                && f.properties['locality'] !== ''
+                && f.properties['municipality'] !== f.properties['locality']
+            ) {
+                out.push("Katastralgemeinde: " + f.properties['locality'] + "<br/>");
+                newLineNeeded = true;
+            }
+            if (
+                ambiguous
+                && 'municipality' in f.properties
+                && f.properties['municipality'] !== ''
+                && 'locality' in f.properties
+                && f.properties['locality'] !== ''
+                && f.properties['municipality'] !== f.properties['locality']
+            ) {
+                out.push("Gemeinde: " + f.properties['municipality'] + "<br/>");
+                newLineNeeded = true;
+            }
 
             if ('house_name' in f.properties && f.properties['house_name'] !== '') {
-                out.push("Haus Name: " + f.properties['house_name']+"<br/>");
+                out.push("Haus Name: " + f.properties['house_name'] + "<br/>");
+                newLineNeeded = true;
             }
 
-            if ('house_attribute_string' in f.properties && f.properties['house_attribute_string'] != '') {
-                out.push("Haustyp: " + f.properties['house_attribute_string']+"<br/>");
+            if ('house_attribute_string' in f.properties && f.properties['house_attribute_string'] !== '') {
+                out.push("Haustyp: " + f.properties['house_attribute_string'] + "<br/>");
+                newLineNeeded = true;
             }
 
-            if ('house_function_string' in f.properties && f.properties['house_function_string'] != '') {
-                out.push("Hausfunktion: " + f.properties['house_function_string']+"<br/>");
+            if ('house_function_string' in f.properties && f.properties['house_function_string'] !== '') {
+                let funcHtml = "Hausfunktion";
+                if (Object.keys(f.properties['house_function_string']).length > 1) {
+                    funcHtml += "en";
+                }
+                funcHtml += ":<ul style='margin: 0; padding-left: 20px;'>";
+                for (const key in f.properties['house_function_string']) {
+                    funcHtml += "<li>" + key + ": " + f.properties['house_function_string'][key] + "</li>";
+                }
+                funcHtml += "</ul>";
+                out.push(funcHtml);
+                newLineNeeded = true;
             }
 
-            if ('address_distance' in f.properties && f.properties['address_distance'] != '') {
-                out.push("Distanz zwischen Gebäude und Adresse: " + Math.round(f.properties['address_distance'] * 100) / 100 + "m<br/>");
+            if (newLineNeeded) {
+               out.push("<br/>");
             }
-            out.push("Ende der Linie zeigt Position der Adresse an.<br/>");
+
+            if ('address_distance' in f.properties && f.properties['address_distance'] !== '') {
+                out.push(
+                    "Distanz zwischen Gebäude und Adresse: " +
+                    Math.round(f.properties['address_distance'] * 100) / 100 + "m<br/>"
+                );
+            }
+            out.push("<i>Ende der Linie zeigt Position der Adresse an.</i><br/>");
             const addressCoordinates = getAddressCoordinatesFromFeature(f);
             if (addressCoordinates !== null) {
-                out.push('<a href="#" class="copy-address-coordinates" data-lat="' + addressCoordinates.lat + '" data-lon="' + addressCoordinates.lon + '">Adresskoordinaten kopieren</a><br/>');
+                out.push(
+                    '<a href="#" class="copy-address-coordinates" data-lat="' + addressCoordinates.lat +
+                    '" data-lon="' + addressCoordinates.lon + '">Adresskoordinaten kopieren</a><br/>'
+                );
             }
 
             if (window.location.search.substr(1).includes('debug')) {
-                for (var prop in f.properties) {
+                for (const prop in f.properties) {
                     out.push("   "+prop+": "+f.properties[prop]);
                 }
             }
 
-            l.bindPopup(out.join("<br />"));
+            // has to be joined by empty string, otherwise the popup will contain commas between the array elements
+            l.bindPopup(out.join(""));
         }
     }
 
@@ -1403,14 +1461,14 @@ $bevDate = $line['date'];
     let vActive = false
 
     document.body.addEventListener('keyup', event => {
-        if (event.key == 'Control') ctrlActive = false;
-        if (event.code == 'KeyC') cActive = false;
-        if (event.code == 'KeyV') vActive = false;
+        if (event.key === 'Control') ctrlActive = false;
+        if (event.code === 'KeyC') cActive = false;
+        if (event.code === 'KeyV') vActive = false;
     });
 
     document.body.addEventListener('keydown', event => {
-        if (event.key == 'Control') ctrlActive = true;
-        if (ctrlActive == true && event.code == 'KeyC') {
+        if (event.key === 'Control') ctrlActive = true;
+        if (ctrlActive === true && event.code === 'KeyC') {
             const copyMouseCoordinatesCheckbox = document.getElementById('checkbox-copy-mouse-coordinates');
             if (copyMouseCoordinatesCheckbox === null || copyMouseCoordinatesCheckbox.checked !== true) {
                 return;
