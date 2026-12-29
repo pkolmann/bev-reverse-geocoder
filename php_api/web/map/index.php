@@ -121,6 +121,33 @@ $bevDate = $line['date'];
             gap: 6px;
         }
 
+        .search-mode-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 6px;
+        }
+
+        .search-mode-left {
+            display: flex;
+            gap: 6px;
+        }
+
+        .search-mode-button {
+            font-size: 12px;
+            padding: 4px 8px;
+            border: 1px solid #999;
+            border-radius: 4px;
+            background: #fff;
+            cursor: pointer;
+        }
+
+        .search-mode-button.active {
+            background: #2f6feb;
+            color: #fff;
+            border-color: #2f6feb;
+        }
+
         .search-container.collapsed {
             display: none;
         }
@@ -173,7 +200,6 @@ $bevDate = $line['date'];
         }
 
         #address-search-reset {
-            margin-top: 6px;
             font-size: 12px;
             padding: 3px 6px;
             border: 1px solid #999;
@@ -224,11 +250,18 @@ $bevDate = $line['date'];
 </div>
 <div class="search-container collapsed" id="address-search-container">
     <div id="address-search-body">
+        <div class="search-mode-row">
+            <div class="search-mode-left">
+                <button id="address-search-mode-staged" class="search-mode-button active" type="button">Stufenweise</button>
+                <button id="address-search-mode-free" class="search-mode-button" type="button">Freitext</button>
+            </div>
+            <button id="address-search-reset" type="button">Suche zurücksetzen</button>
+        </div>
         <div class="search-row">
             <input id="address-search-query" type="text" placeholder="BEV-Adresse oder Koordinate suchen (z.B. Stephansplatz 2, 1010 Wien)">
             <button id="address-search-submit" type="button">Suchen</button>
         </div>
-        <div id="address-search-path">BEV-Suche: Ort → Katastralgemeinde → Straße → Hausnummer</div>
+        <div id="address-search-path">Stufen: Ort → Katastralgemeinde → Straße → Hausnummer</div>
         <div class="search-meta">
             Koordinatenformate:
             <ul class="search-meta-list">
@@ -238,7 +271,6 @@ $bevDate = $line['date'];
                 <li>Grad + Minuten + Sekunden: <code>N 47° 54' 05.8'', E 13° 19' 01.1''</code></li>
             </ul>
         </div>
-        <button id="address-search-reset" type="button">Suche zurücksetzen</button>
         <div id="address-search-results"></div>
     </div>
 </div>
@@ -301,6 +333,7 @@ $bevDate = $line['date'];
     const searchJumpMarkers = [];
     const addressSearchState = {
         query: '',
+        mode: 'staged',
         gkz: null,
         municipality: '',
         postcode: '',
@@ -315,6 +348,14 @@ $bevDate = $line['date'];
             return;
         }
         container.classList.toggle('collapsed', collapsed);
+        if (!collapsed) {
+            window.setTimeout(function() {
+                const queryInput = document.getElementById('address-search-query');
+                if (queryInput !== null) {
+                    queryInput.focus();
+                }
+            }, 0);
+        }
     }
 
     function toggleAddressSearchCollapsed() {
@@ -350,6 +391,27 @@ $bevDate = $line['date'];
         resultsContainer.innerHTML = '';
     }
 
+    function updateAddressSearchModeButtons() {
+        const stagedButton = document.getElementById('address-search-mode-staged');
+        const freeButton = document.getElementById('address-search-mode-free');
+        if (stagedButton !== null) {
+            stagedButton.classList.toggle('active', addressSearchState.mode === 'staged');
+        }
+        if (freeButton !== null) {
+            freeButton.classList.toggle('active', addressSearchState.mode === 'free');
+        }
+    }
+
+    function setAddressSearchMode(mode) {
+        if (mode !== 'staged' && mode !== 'free') {
+            return;
+        }
+        addressSearchState.mode = mode;
+        updateAddressSearchModeButtons();
+        setAddressSearchPath();
+        renderAddressSearchResults();
+    }
+
     function setAddressSearchPath() {
         const path = [];
         if (addressSearchState.municipality !== '') {
@@ -363,6 +425,10 @@ $bevDate = $line['date'];
         }
         const pathDiv = document.getElementById('address-search-path');
         if (path.length === 0) {
+            if (addressSearchState.mode === 'free') {
+                pathDiv.textContent = 'Freitextsuche: Adresse, Straße, Ort oder Koordinate';
+                return;
+            }
             pathDiv.textContent = 'Stufen: Ort → Katastralgemeinde → Straße → Hausnummer';
             return;
         }
@@ -381,6 +447,76 @@ $bevDate = $line['date'];
     function showNoSearchResults(message) {
         const resultsContainer = document.getElementById('address-search-results');
         resultsContainer.textContent = message;
+    }
+
+    function loadFreeAddressOptions() {
+        renderAddressSearchResults();
+        showNoSearchResults('Suche läuft...');
+        fetchAddressSearchStep({
+            step: 'free',
+            q: addressSearchState.query
+        }).then(function(data) {
+            if (!data || data.status !== 'ok' || !Array.isArray(data.results)) {
+                showNoSearchResults('Ungültige Antwort vom Suchdienst.');
+                return;
+            }
+            if (data.results.length === 0) {
+                showNoSearchResults('Keine Suchergebnisse gefunden.');
+                return;
+            }
+
+            renderAddressSearchResults();
+            const resultsContainer = document.getElementById('address-search-results');
+            data.results.forEach(function(result) {
+                const lat = Number(result.lat);
+                const lon = Number(result.lon);
+                if (Number.isNaN(lat) || Number.isNaN(lon)) {
+                    return;
+                }
+
+                let label = '';
+                let zoom = 16;
+                if (result.kind === 'address') {
+                    const houseNumber = (result.house_number === null || result.house_number === '') ? '' : (' ' + result.house_number);
+                    label = (result.street || '') + houseNumber + ', ' + (result.postcode || '') + ' ' + (result.municipality || '');
+                    if (result.locality && result.locality !== result.municipality) {
+                        label += ' - ' + result.locality;
+                    }
+                    zoom = 19;
+                } else if (result.kind === 'street') {
+                    label = '[Straße] ' + result.street + ', ' + result.postcode + ' ' + result.municipality;
+                    if (result.locality && result.locality !== result.municipality) {
+                        label += ' - ' + result.locality;
+                    }
+                    if ('address_count' in result) {
+                        label += ' [' + result.address_count + ']';
+                    }
+                    zoom = 16;
+                } else if (result.kind === 'municipality') {
+                    label = '[Ort] ' + result.municipality + ' (' + result.postcode + ')';
+                    if ('address_count' in result) {
+                        label += ' [' + result.address_count + ']';
+                    }
+                    zoom = 13;
+                } else {
+                    return;
+                }
+
+                const button = createSearchResultButton(label, function() {
+                    map.setView([lat, lon], zoom);
+                    getBevData({lat: lat, lng: lon});
+                    addSearchJumpMarker(lat, lon, label);
+                });
+                resultsContainer.appendChild(button);
+            });
+
+            if (resultsContainer.childElementCount === 0) {
+                showNoSearchResults('Keine nutzbaren Suchergebnisse gefunden.');
+            }
+        }).catch(function(err) {
+            console.error('Freitextsuche fehlgeschlagen:', err);
+            showNoSearchResults('Freitextsuche fehlgeschlagen.');
+        });
     }
 
     function fetchAddressSearchStep(params) {
@@ -667,6 +803,10 @@ $bevDate = $line['date'];
         resetAddressSearch();
         addressSearchState.query = query;
         setAddressSearchPath();
+        if (addressSearchState.mode === 'free') {
+            loadFreeAddressOptions();
+            return;
+        }
         loadPlaceOptions();
     }
 
@@ -1330,8 +1470,15 @@ $bevDate = $line['date'];
             runAddressSearch();
         }
     });
+    document.getElementById('address-search-mode-staged').addEventListener('click', function() {
+        setAddressSearchMode('staged');
+    });
+    document.getElementById('address-search-mode-free').addEventListener('click', function() {
+        setAddressSearchMode('free');
+    });
     document.getElementById('address-search-reset').addEventListener('click', resetAddressSearch);
     setAddressSearchCollapsed(true);
+    updateAddressSearchModeButtons();
 
     // Position Label
     let Position = L.Control.extend({

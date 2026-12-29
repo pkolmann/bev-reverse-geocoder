@@ -25,6 +25,139 @@ if ($step === '') {
     respond('bad_request', array("message" => "Missing step parameter."));
 }
 
+if ($step === 'free') {
+    $q = '';
+    if (array_key_exists('q', $_GET)) {
+        $q = trim($_GET['q']);
+    }
+    if ($q === '') {
+        respond('bad_request', array("message" => "Missing query parameter q."));
+    }
+
+    $like = '%'.$q.'%';
+
+    $addressQuery = <<<SQL
+      SELECT
+        municipality,
+        locality,
+        postcode,
+        street,
+        CASE
+          WHEN subaddress IS NOT NULL AND subaddress != '' THEN COALESCE(house_number, '') || subaddress
+          ELSE house_number
+        END AS house_number,
+        CONCAT(adrcd, '-', subcd) AS adrcd,
+        ST_Y(point::geometry) AS lat,
+        ST_X(point::geometry) AS lon
+      FROM bev_addresses b
+      WHERE CONCAT_WS(' ', municipality, locality, postcode, street, COALESCE(house_number, ''), COALESCE(subaddress, '')) ILIKE $1
+      ORDER BY
+        CASE
+          WHEN b.house_number ~ '^[0-9]+' THEN substring(b.house_number from '^[0-9]+')::int
+          ELSE NULL
+        END NULLS LAST,
+        regexp_replace(COALESCE(b.house_number, ''), '^[0-9]+', ''),
+        COALESCE(b.subaddress, ''),
+        municipality,
+        locality,
+        street,
+        b.adrcd,
+        b.subcd
+      LIMIT 60
+SQL;
+
+    $streetQuery = <<<SQL
+      SELECT
+        gkz,
+        COALESCE(okz, '') AS okz,
+        municipality,
+        locality,
+        postcode,
+        street,
+        count(*) AS address_count,
+        ST_Y(ST_Centroid(ST_Collect(point::geometry))) AS lat,
+        ST_X(ST_Centroid(ST_Collect(point::geometry))) AS lon
+      FROM bev_addresses
+      WHERE CONCAT_WS(' ', municipality, locality, postcode, street) ILIKE $1
+      GROUP BY gkz, COALESCE(okz, ''), municipality, locality, postcode, street
+      ORDER BY count(*) DESC, municipality, locality, street
+      LIMIT 40
+SQL;
+
+    $municipalityQuery = <<<SQL
+      SELECT
+        gkz,
+        municipality,
+        string_agg(DISTINCT postcode, ', ' ORDER BY postcode) AS postcode,
+        count(*) AS address_count,
+        ST_Y(ST_Centroid(ST_Collect(point::geometry))) AS lat,
+        ST_X(ST_Centroid(ST_Collect(point::geometry))) AS lon
+      FROM bev_addresses
+      WHERE municipality ILIKE $1 OR locality ILIKE $1
+      GROUP BY gkz, municipality
+      ORDER BY count(*) DESC, municipality, gkz
+      LIMIT 40
+SQL;
+
+    $addressRows = pg_query_params($dbconn, $addressQuery, array($like));
+    if ($addressRows === false) {
+        respond('server_error', array("message" => "There was a problem querying addresses."));
+    }
+    $streetRows = pg_query_params($dbconn, $streetQuery, array($like));
+    if ($streetRows === false) {
+        respond('server_error', array("message" => "There was a problem querying streets."));
+    }
+    $municipalityRows = pg_query_params($dbconn, $municipalityQuery, array($like));
+    if ($municipalityRows === false) {
+        respond('server_error', array("message" => "There was a problem querying municipalities."));
+    }
+
+    $data = array();
+
+    while ($line = pg_fetch_array($addressRows, null, PGSQL_ASSOC)) {
+        $data[] = array(
+            "kind" => "address",
+            "municipality" => $line['municipality'],
+            "locality" => $line['locality'],
+            "postcode" => $line['postcode'],
+            "street" => $line['street'],
+            "house_number" => $line['house_number'],
+            "adrcd" => $line['adrcd'],
+            "lat" => floatval($line['lat']),
+            "lon" => floatval($line['lon'])
+        );
+    }
+
+    while ($line = pg_fetch_array($streetRows, null, PGSQL_ASSOC)) {
+        $data[] = array(
+            "kind" => "street",
+            "gkz" => strval($line['gkz']),
+            "okz" => $line['okz'],
+            "municipality" => $line['municipality'],
+            "locality" => $line['locality'],
+            "postcode" => $line['postcode'],
+            "street" => $line['street'],
+            "address_count" => intval($line['address_count']),
+            "lat" => floatval($line['lat']),
+            "lon" => floatval($line['lon'])
+        );
+    }
+
+    while ($line = pg_fetch_array($municipalityRows, null, PGSQL_ASSOC)) {
+        $data[] = array(
+            "kind" => "municipality",
+            "gkz" => strval($line['gkz']),
+            "municipality" => $line['municipality'],
+            "postcode" => $line['postcode'],
+            "address_count" => intval($line['address_count']),
+            "lat" => floatval($line['lat']),
+            "lon" => floatval($line['lon'])
+        );
+    }
+
+    respond('ok', array("step" => "free", "results" => $data));
+}
+
 if ($step === 'places') {
     $q = '';
     if (array_key_exists('q', $_GET)) {
