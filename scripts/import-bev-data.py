@@ -4,6 +4,7 @@ import psycopg2
 import sys
 import os.path
 import csv
+import shlex
 from pathlib import Path
 from time import perf_counter
 
@@ -45,6 +46,7 @@ def main():
     parser.add_argument("-f", "--file", dest="file", required=True, help="The file to read from")
     parser.add_argument("-D", "--date", dest="date", required=True,
                         help="The date the data is from in the format '2016-10-02'.")
+    parser.add_argument("-C", "--skip-corrections", action="store_true", help="Skip the data correction scripts")
     args = parser.parse_args()
 
     # Try to connect
@@ -183,14 +185,32 @@ def main():
                     sys.exit(-1)
 
         print()
-        try:
-            print("Executing data correction scripts.", flush=True)
-            execute_corrections(cursor)
-        except Exception as e:
-            print("Cannot execute data corrections! The exception was: %s" % (e,))
-            conn.rollback()
-            conn.close()
-            sys.exit(1)
+        if args.skip_corrections:
+            print("Skipping data correction scripts...")
+            print()
+            scripts = sorted(CORRECTIONS_DIR.glob("*.sql"))
+            if not scripts:
+                print("No correction SQL scripts found in %s" % CORRECTIONS_DIR)
+            else:
+                print("You can manually import the scripts via:")
+                print(f"export PGPASSWORD='{args.password}'" if args.password else "")
+            for script in scripts:
+                command = ["psql", "-v", "ON_ERROR_STOP=1"]
+                if args.hostname:
+                    command.extend(["-h", args.hostname])
+                if args.user:
+                    command.extend(["-U", args.user])
+                command.extend(["-d", args.database, "-f", str(script)])
+                print(shlex.join(command))
+        else:
+            try:
+                print("Executing data correction scripts.", flush=True)
+                execute_corrections(cursor)
+            except Exception as e:
+                print("Cannot execute data corrections! The exception was: %s" % (e,))
+                conn.rollback()
+                conn.close()
+                sys.exit(1)
     else:
         print("Unable to open the file '%s' as it does not exist." % args.file)
 

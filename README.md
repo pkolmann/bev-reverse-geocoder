@@ -121,6 +121,10 @@ After importing, the script executes the SQL files in `scripts/correct-data/` in
 duration and affected-row count. Each file should contain one correction statement. The import and all corrections are
 committed together; if a correction fails, the transaction is rolled back.
 
+Pass `--skip-corrections` (or `-C`) to import the data without running the correction scripts.
+The importer prints `psql` commands for running them later, in order. The password is not included in the commands;
+use your normal PostgreSQL authentication method. Each command runs separately, rather than as one transaction.
+
 ## Using the Data in OpenStreetMap
 
 OpenStreetMap has
