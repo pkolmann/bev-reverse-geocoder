@@ -449,6 +449,34 @@ $bevDate = $line['date'];
         resultsContainer.textContent = message;
     }
 
+    function zoomToResultBounds(result, fallbackZoom) {
+        const minLat = Number(result.min_lat);
+        const maxLat = Number(result.max_lat);
+        const minLon = Number(result.min_lon);
+        const maxLon = Number(result.max_lon);
+        if (!Number.isNaN(minLat) && !Number.isNaN(maxLat) && !Number.isNaN(minLon) && !Number.isNaN(maxLon)) {
+            const southWest = L.latLng(minLat, minLon);
+            const northEast = L.latLng(maxLat, maxLon);
+            const bounds = L.latLngBounds(southWest, northEast);
+            if (bounds.isValid()) {
+                if (minLat === maxLat && minLon === maxLon) {
+                    map.setView([minLat, minLon], fallbackZoom);
+                } else {
+                    map.fitBounds(bounds.pad(0.15));
+                }
+                return true;
+            }
+        }
+
+        const lat = Number(result.lat);
+        const lon = Number(result.lon);
+        if (Number.isNaN(lat) || Number.isNaN(lon)) {
+            return false;
+        }
+        map.setView([lat, lon], fallbackZoom);
+        return true;
+    }
+
     function loadFreeAddressOptions() {
         renderAddressSearchResults();
         showNoSearchResults('Suche läuft...');
@@ -631,6 +659,13 @@ $bevDate = $line['date'];
             data.results.forEach(function(result) {
                 const label = result.municipality + ' (' + result.postcode + ') [' + result.address_count + ']';
                 const button = createSearchResultButton(label, function() {
+                    if (zoomToResultBounds(result, 13)) {
+                        const lat = Number(result.lat);
+                        const lon = Number(result.lon);
+                        if (!Number.isNaN(lat) && !Number.isNaN(lon)) {
+                            addSearchJumpMarker(lat, lon, label);
+                        }
+                    }
                     addressSearchState.gkz = result.gkz;
                     addressSearchState.municipality = result.municipality;
                     addressSearchState.postcode = result.postcode;
@@ -672,6 +707,13 @@ $bevDate = $line['date'];
             data.results.forEach(function(result) {
                 const label = result.locality + ' [' + result.address_count + ']';
                 const button = createSearchResultButton(label, function() {
+                    if (zoomToResultBounds(result, 15)) {
+                        const lat = Number(result.lat);
+                        const lon = Number(result.lon);
+                        if (!Number.isNaN(lat) && !Number.isNaN(lon)) {
+                            addSearchJumpMarker(lat, lon, label);
+                        }
+                    }
                     addressSearchState.okz = result.okz;
                     addressSearchState.locality = result.locality;
                     addressSearchState.street = '';
@@ -711,6 +753,13 @@ $bevDate = $line['date'];
             data.results.forEach(function(result) {
                 const label = result.street + ' [' + result.address_count + ']';
                 const button = createSearchResultButton(label, function() {
+                    if (zoomToResultBounds(result, 16)) {
+                        const lat = Number(result.lat);
+                        const lon = Number(result.lon);
+                        if (!Number.isNaN(lat) && !Number.isNaN(lon)) {
+                            addSearchJumpMarker(lat, lon, label);
+                        }
+                    }
                     addressSearchState.street = result.street;
                     setAddressSearchPath();
                     loadHouseNumbers();

@@ -169,7 +169,17 @@ if ($step === 'places') {
 
     if (preg_match('/^\d{4}$/', $q) === 1) {
         $query = <<<SQL
-          SELECT gkz, municipality, postcode, count(*) AS address_count
+          SELECT
+            gkz,
+            municipality,
+            postcode,
+            count(*) AS address_count,
+            ST_Y(ST_Centroid(ST_Collect(point::geometry))) AS lat,
+            ST_X(ST_Centroid(ST_Collect(point::geometry))) AS lon,
+            MIN(ST_Y(point::geometry)) AS min_lat,
+            MAX(ST_Y(point::geometry)) AS max_lat,
+            MIN(ST_X(point::geometry)) AS min_lon,
+            MAX(ST_X(point::geometry)) AS max_lon
           FROM bev_addresses
           WHERE postcode = $1
           GROUP BY gkz, municipality, postcode
@@ -178,7 +188,17 @@ SQL;
         $rows = pg_query_params($dbconn, $query, array($q));
     } else {
         $query = <<<SQL
-          SELECT gkz, municipality, string_agg(DISTINCT postcode, ', ' ORDER BY postcode) AS postcode, count(*) AS address_count
+          SELECT
+            gkz,
+            municipality,
+            string_agg(DISTINCT postcode, ', ' ORDER BY postcode) AS postcode,
+            count(*) AS address_count,
+            ST_Y(ST_Centroid(ST_Collect(point::geometry))) AS lat,
+            ST_X(ST_Centroid(ST_Collect(point::geometry))) AS lon,
+            MIN(ST_Y(point::geometry)) AS min_lat,
+            MAX(ST_Y(point::geometry)) AS max_lat,
+            MIN(ST_X(point::geometry)) AS min_lon,
+            MAX(ST_X(point::geometry)) AS max_lon
           FROM bev_addresses
           WHERE municipality ILIKE $1 OR locality ILIKE $1
           GROUP BY gkz, municipality
@@ -198,7 +218,13 @@ SQL;
             "gkz" => strval($line['gkz']),
             "municipality" => $line['municipality'],
             "postcode" => $line['postcode'],
-            "address_count" => intval($line['address_count'])
+            "address_count" => intval($line['address_count']),
+            "lat" => floatval($line['lat']),
+            "lon" => floatval($line['lon']),
+            "min_lat" => floatval($line['min_lat']),
+            "max_lat" => floatval($line['max_lat']),
+            "min_lon" => floatval($line['min_lon']),
+            "max_lon" => floatval($line['max_lon'])
         );
     }
     respond('ok', array("step" => "places", "results" => $data));
@@ -211,7 +237,16 @@ if ($step === 'katastralgemeinden') {
     $gkz = trim($_GET['gkz']);
 
     $query = <<<SQL
-      SELECT COALESCE(okz, '') AS okz, locality, count(*) AS address_count
+      SELECT
+        COALESCE(okz, '') AS okz,
+        locality,
+        count(*) AS address_count,
+        ST_Y(ST_Centroid(ST_Collect(point::geometry))) AS lat,
+        ST_X(ST_Centroid(ST_Collect(point::geometry))) AS lon,
+        MIN(ST_Y(point::geometry)) AS min_lat,
+        MAX(ST_Y(point::geometry)) AS max_lat,
+        MIN(ST_X(point::geometry)) AS min_lon,
+        MAX(ST_X(point::geometry)) AS max_lon
       FROM bev_addresses
       WHERE gkz = $1
       GROUP BY 1, 2
@@ -227,7 +262,13 @@ SQL;
         $data[] = array(
             "okz" => $line['okz'],
             "locality" => $line['locality'],
-            "address_count" => intval($line['address_count'])
+            "address_count" => intval($line['address_count']),
+            "lat" => floatval($line['lat']),
+            "lon" => floatval($line['lon']),
+            "min_lat" => floatval($line['min_lat']),
+            "max_lat" => floatval($line['max_lat']),
+            "min_lon" => floatval($line['min_lon']),
+            "max_lon" => floatval($line['max_lon'])
         );
     }
     respond('ok', array("step" => "katastralgemeinden", "results" => $data));
@@ -241,7 +282,15 @@ if ($step === 'streets') {
     $okz = trim($_GET['okz']);
 
     $query = <<<SQL
-      SELECT street, count(*) AS address_count
+      SELECT
+        street,
+        count(*) AS address_count,
+        ST_Y(ST_Centroid(ST_Collect(point::geometry))) AS lat,
+        ST_X(ST_Centroid(ST_Collect(point::geometry))) AS lon,
+        MIN(ST_Y(point::geometry)) AS min_lat,
+        MAX(ST_Y(point::geometry)) AS max_lat,
+        MIN(ST_X(point::geometry)) AS min_lon,
+        MAX(ST_X(point::geometry)) AS max_lon
       FROM bev_addresses
       WHERE gkz = $1 AND COALESCE(okz, '') = $2
       GROUP BY street
@@ -256,7 +305,13 @@ SQL;
     while ($line = pg_fetch_array($rows, null, PGSQL_ASSOC)) {
         $data[] = array(
             "street" => $line['street'],
-            "address_count" => intval($line['address_count'])
+            "address_count" => intval($line['address_count']),
+            "lat" => floatval($line['lat']),
+            "lon" => floatval($line['lon']),
+            "min_lat" => floatval($line['min_lat']),
+            "max_lat" => floatval($line['max_lat']),
+            "min_lon" => floatval($line['min_lon']),
+            "max_lon" => floatval($line['max_lon'])
         );
     }
     respond('ok', array("step" => "streets", "results" => $data));
