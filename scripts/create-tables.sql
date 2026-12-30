@@ -23,6 +23,7 @@ CREATE TABLE bev_addresses
   house_function character varying,
   ambiguous_address boolean NOT NULL DEFAULT FALSE,
   house_attribute character varying,
+  building_name character varying,
   gkz character varying,
   okz character varying,
   skz character varying,

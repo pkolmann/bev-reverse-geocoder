@@ -111,10 +111,10 @@ def main():
                 statement = f"""
                             INSERT INTO {args.table}
                             (municipality, locality, postcode, street, house_number, subaddress, house_name,
-                             address_type, house_attribute, house_function, gkz, okz, skz, objkz, adrcd, subcd,
-                             point, address_point
+                             address_type, house_attribute, building_name, house_function,
+                             gkz, okz, skz, objkz, adrcd, subcd, point, address_point
                             )
-                            VALUES (%s, %s, %s, %s, %s, %s, %s, 'unknown', %s, %s, %s, %s, %s, %s, %s, %s,
+                            VALUES (%s, %s, %s, %s, %s, %s, %s, 'unknown', %s, %s, %s, %s, %s, %s, %s, %s, %s,
                                     ST_SetSRID(ST_MakePoint(%s, %s), 4326),
                                     ST_SetSRID(ST_MakePoint(%s, %s), 4326))
                             """
@@ -156,8 +156,8 @@ def main():
                                 statement, (
                                     line['gemeinde'], line['ortschaft'], int(line['plz']), line['strasse'],
                                     line['hausnummer'], line['subadresse'], line['hausname'], line['hauseigenschaft'],
-                                    line['hausfunktion'], line['gkz'], line['okz'], line['skz'], line['objkz'],
-                                    line['adrcd'], line['subcd'],
+                                    line['haus_bez'], line['hausfunktion'],
+                                    line['gkz'], line['okz'], line['skz'], line['objkz'], line['adrcd'], line['subcd'],
                                     line['haus_x'], line['haus_y'], line['adress_x'], line['adress_y'],
                                 )
                             )
@@ -166,8 +166,8 @@ def main():
                                 statement, (
                                     line['gemeinde'], line['ortschaft'], int(line['plz']), line['strasse'],
                                     line['hausnummer'], line['subadresse'], line['hausname'], line['hauseigenschaft'],
-                                    line['hausfunktion'], line['gkz'], line['okz'], line['skz'], line['objkz'],
-                                    line['adrcd'], line['subcd'],
+                                    line['haus_bez'], line['hausfunktion'],
+                                    line['gkz'], line['okz'], line['skz'], line['objkz'], line['adrcd'], line['subcd'],
                                     line['adress_x'], line['adress_y'], line['adress_x'], line['adress_y'],
                                 )
                             )
