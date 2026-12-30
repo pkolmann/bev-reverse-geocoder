@@ -1272,6 +1272,11 @@ $bevDate = $line['date'];
                 newLineNeeded = true;
             }
 
+            if ('building_name' in f.properties && f.properties['building_name'] !== '') {
+                out.push("Gebäudebezeichnung: " + f.properties['building_name'] + "<br/>");
+                newLineNeeded = true;
+            }
+
             if ('house_function_string' in f.properties && f.properties['house_function_string'] !== '') {
                 let funcHtml = "Hausfunktion";
                 if (Object.keys(f.properties['house_function_string']).length > 1) {

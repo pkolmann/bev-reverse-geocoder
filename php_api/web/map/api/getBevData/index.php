@@ -151,7 +151,7 @@ $query = <<<SQL
           ST_X(ST_Transform(point::geometry, \$3)) AS lon, ST_Y(ST_Transform(point::geometry, \$3)) AS lat,
           ST_X(ST_Transform(address_point::geometry, \$3)) AS address_lon, ST_Y(ST_Transform(address_point::geometry, \$3)) AS address_lat,
           house_attribute, house_function, CONCAT(adrcd, '-', subcd) AS adrcd,
-          ambiguous_address
+          ambiguous_address, building_name
   FROM bev_addresses b
   $WHERE
   $ORDER
