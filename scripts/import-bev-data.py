@@ -96,6 +96,7 @@ def main():
             previous_percentage = 0
             i = 0
 
+            main_start = perf_counter()
             for line in csv.DictReader(f, quotechar='"', delimiter=";", quoting=csv.QUOTE_MINIMAL):
                 # Print the percentage. Taken from https://github.com/scubbx/convert-bev-address-data-python/blob/master/convert-addresses.py
                 current_percentage = round(float(i) / total_addresses * 100, 2)
@@ -183,6 +184,10 @@ def main():
                         "the data types are correct." % line
                     )
                     sys.exit(-1)
+
+            main_elapsed = perf_counter() - main_start
+            print()
+            print("  %d addresses imported in %.2f seconds." % (total_addresses, main_elapsed), flush=True)
 
         print()
         if args.skip_corrections:
