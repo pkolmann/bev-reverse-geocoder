@@ -127,7 +127,7 @@ $query = <<<SQL
           END AS house_number, b.house_name, b.address_type,
           ST_Distance(ST_SetSRID(ST_MakePoint(\$1, \$2), \$3), b.point) AS distance,
           ST_X(ST_Transform(point::geometry, \$3)) AS lon, ST_Y(ST_Transform(point::geometry, \$3)) AS lat,
-          municipality_has_ambiguous_addresses
+          ambiguous_address
   FROM bev_addresses b
   WHERE ST_DWithin(ST_SetSRID(ST_MakePoint(\$1, \$2), \$3), b.point, \$4)
   ORDER BY distance
@@ -150,8 +150,11 @@ $addresses = array();
 while ($line = pg_fetch_array($result, null, PGSQL_ASSOC)) {
     $addr = $line;
     $addr['distance'] = floatval($line['distance']);
+    $addr['ambiguous_address'] = false;
+    // keep for now for backward compatibility
     $addr['municipality_has_ambiguous_addresses'] = false;
-    if ($line['municipality_has_ambiguous_addresses'] == 't') {
+    if ($line['ambiguous_address'] == 't') {
+        $addr['ambiguous_address'] = true;
         $addr['municipality_has_ambiguous_addresses'] = true;
     }
     $addresses[] = $addr;

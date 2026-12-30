@@ -111,6 +111,7 @@ $date = date("d. m. Y", strtotime($line['date']));
          "lat":48.208111,
          "lon":16.372235,
          "distance":9.909445594,
+         "ambiguous_address": false,
          "municipality_has_ambiguous_addresses": false
       },
       {
@@ -121,9 +122,12 @@ $date = date("d. m. Y", strtotime($line['date']));
          "street":"Stephansplatz",
          "house_number":"3A",
          "house_name":"",
+         "house_function":"",
+         "house_attribute":"",
          "lat":16.372547,
          "lon":48.20809,
          "distance":13.943139329,
+         "ambiguous_address": false,
          "municipality_has_ambiguous_addresses": false
       },
       {
@@ -134,9 +138,11 @@ $date = date("d. m. Y", strtotime($line['date']));
          "street":"Stock-im-Eisen-Platz",
          "house_number":"1",
          "house_name":"",
+         "house_function":"",
          "lat":16.372116,
          "lon":48.208116,
          "distance":18.571775123,
+         "ambiguous_address": false,
          "municipality_has_ambiguous_addresses": false
       }
    ]

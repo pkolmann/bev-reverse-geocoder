@@ -13,17 +13,17 @@
     'Ranshofen'
   );*/
 
--- -- Set the column "municipality_has_ambiguous_addresses" to TRUE for addresses in municipalities that have ambiguous
+-- -- Set the column "ambiguous_address" to TRUE for addresses in municipalities that have ambiguous
 -- -- addresses. This happens if one municipality has a specific combination of postcode and street distributed over
 -- -- multiple localities (see Amstetten, for example). This is important because then, we need to set the "addr:city" tag
 -- -- to the value of the locality and not the municipality so that the address is unique.
--- SELECT CONCAT(' -- Set the column "municipality_has_ambiguous_addresses" to TRUE for addresses in municipalities that ',
+-- SELECT CONCAT(' -- Set the column "ambiguous_address" to TRUE for addresses in municipalities that ',
 --               'have ambiguous addresses. This happens if one municipality has a specific combination of postcode and ',
 --               'street distributed over multiple localities (see Amstetten, for example). This is important because then, ',
 --               'we need to set the "addr:city" tag to the value of the locality and not the municipality so that the ',
 --               'address is unique. --') AS comment;
 -- UPDATE bev_addresses
--- SET municipality_has_ambiguous_addresses = TRUE
+-- SET ambiguous_address = TRUE
 -- WHERE municipality IN (
 --   SELECT municipality FROM (
 --     SELECT DISTINCT
@@ -71,7 +71,7 @@ FROM bev_addresses a
 ORDER BY a.postcode, a.municipality, a.street, a.locality
 )
 UPDATE bev_addresses b
-SET municipality_has_ambiguous_addresses = TRUE
+SET ambiguous_address = TRUE
 FROM non_unique_addresses nu
 WHERE nu.municipality = b.municipality
 	AND nu.street = b.street

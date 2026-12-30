@@ -42,6 +42,7 @@ gives the following result:
       "lat": 48.208111,
       "lon": 16.372235,
       "distance": 9.909445594,
+      "ambiguous_address": false,
       "municipality_has_ambiguous_addresses": false
     },
     {
@@ -57,6 +58,7 @@ gives the following result:
       "lat": 16.372547,
       "lon": 48.20809,
       "distance": 13.943139329,
+      "ambiguous_address": false,
       "municipality_has_ambiguous_addresses": false
     },
     {
@@ -72,6 +74,7 @@ gives the following result:
       "lat": 16.372116,
       "lon": 48.208116,
       "distance": 18.571775123,
+      "ambiguous_address": false,
       "municipality_has_ambiguous_addresses": false
     }
   ]
@@ -85,7 +88,8 @@ example, the street “Feldgasse” in the municipality of Großebersdorf with t
 the localities Eibesbrunn, Großebersdorf, Manhartsbrunn, and Putzing. If this is the case, we need to set the
 `addr:city` tag to the value of the locality and not the municipality so that the address is unique. If there is one
 such case in a municipality, all addresses in the municipality have the locality in the `addr:city` tag (such
-municipalities get the attribute `municipality_has_ambiguous_addresses`).
+addresses get the attribute `ambiguous_address` set to `true` (for backwards compatibility currently also the tag
+`municipality_has_ambiguous_addresses` is set to `true`).
 
 ## Requirements
 
